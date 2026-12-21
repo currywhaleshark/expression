@@ -9,7 +9,27 @@ export const LEAD_BEATS = 8;
 export type Track = { name: string; bpm: number; danceStart: number; rounds: number; buffer?: AudioBuffer; video?: Video };
 
 // ---- built-in music ---------------------------------------------------------
-const BUILT_IN_BPM = 80;
+export const playlist = [
+  { id: "classic", name: "기본 음악", genre: "아케이드", bpm: 80 },
+  { id: "wave", name: "파도 산책", genre: "트로피컬", bpm: 72 },
+  { id: "roller", name: "롤러 디스코", genre: "디스코 펑크", bpm: 92 },
+  { id: "neon", name: "네온 대시", genre: "신스팝", bpm: 104 },
+] as const;
+export type Selection = typeof playlist[number];
+const BUILT_IN_BPM = playlist[0].bpm;
+export const BUILT_IN_ROUNDS = 2;
+const OUTRO_BEATS = 4;
+export const builtInSeconds = (bpm: number, rounds = BUILT_IN_ROUNDS) =>
+  (LEAD_BEATS + rounds * ROUND_BEATS + OUTRO_BEATS) * 60 / bpm;
+
+// These recordings were arranged on the game's grid. Skip tempo detection.
+export async function loadBuiltIn(ctx: AudioContext, selected: Selection): Promise<Track> {
+  if (selected.id === "classic") return builtInTrack();
+  const response = await fetch(new URL(`music/${selected.id}.mp3`, document.baseURI));
+  if (!response.ok) throw new Error(`Music download: ${response.status}`);
+  const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+  return { name: selected.name, bpm: selected.bpm, danceStart: LEAD_BEATS * 60 / selected.bpm, rounds: BUILT_IN_ROUNDS, buffer };
+}
 const midi = (note: number) => 440 * 2 ** ((note - 69) / 12);
 // One chord per bar, ten bars per round: two bars for each of the five steps.
 const chords = {
@@ -32,10 +52,10 @@ const melody: [number, number, number][][] = [
 ];
 
 // Rendered once into a buffer, so it plays through the same path as a song file.
-export async function builtInTrack(rounds = 2): Promise<Track> {
+export async function builtInTrack(rounds = BUILT_IN_ROUNDS): Promise<Track> {
   const beat = 60 / BUILT_IN_BPM, rate = 44100;
   const bodyBeats = rounds * ROUND_BEATS;
-  const ctx = new OfflineAudioContext(1, Math.ceil((LEAD_BEATS + bodyBeats + 4) * beat * rate), rate);
+  const ctx = new OfflineAudioContext(1, Math.ceil(builtInSeconds(BUILT_IN_BPM, rounds) * rate), rate);
   const master = ctx.createGain();
   // Leave headroom for the live reward notes over the kick and snare.
   master.gain.value = 0.43;
@@ -97,7 +117,7 @@ export async function builtInTrack(rounds = 2): Promise<Track> {
   hiss(end, 1.6, 0.25, 5000);
   for (const note of [43, 55, 59, 62, 67]) tone("triangle", midi(note), end, beat * 3, 0.14);
 
-  return { name: "기본 음악", buffer: await ctx.startRendering(), bpm: BUILT_IN_BPM, danceStart: LEAD_BEATS * beat, rounds };
+  return { name: playlist[0].name, buffer: await ctx.startRendering(), bpm: BUILT_IN_BPM, danceStart: LEAD_BEATS * beat, rounds };
 }
 
 // ---- a song chosen by the teacher: a file or a YouTube video ------------------

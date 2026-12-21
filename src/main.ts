@@ -59,6 +59,7 @@ for (const lesson of lessons) {
 }
 
 function beatsNow(now = performance.now()) {
+  if (mode === "play") return playMode.demoBeats(now);
   return clockOffset + (now - clockStart) / 1000 * BPM / 60 * speed;
 }
 

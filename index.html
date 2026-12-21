@@ -69,15 +69,18 @@
     <p id="countdown" class="countdown" hidden></p>
     <section id="musicPanel" class="panel music" hidden>
       <div class="row head"><b>음악 고르기</b><button id="musicClose" type="button">닫기</button></div>
+      <div id="playlist" aria-label="기본 음악 선택" role="group"></div>
+      <div class="row listen">
+        <button id="listen" type="button" aria-pressed="false">▶ 미리 듣기</button>
+        <span id="songStatus" class="hint" role="status"></span>
+      </div>
       <div class="row">
-        <button id="useBuiltIn" type="button" aria-pressed="true">기본 음악</button>
         <label class="fileButton">내 음악 파일 고르기<input id="songFile" type="file" accept="audio/*" hidden></label>
       </div>
       <form id="videoForm" class="row" novalidate>
         <input id="videoLink" type="url" inputmode="url" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크" autocomplete="off">
         <button type="submit">불러오기</button>
       </form>
-      <p id="songStatus" class="hint">기본 음악은 80 BPM으로 안무를 두 번 반복해요.</p>
       <div id="songSettings" hidden>
         <div class="row"><span class="name">빠르기</span>
           <button id="bpmDown" type="button" aria-label="빠르기 내리기">−</button><output id="bpmValue"></output>

@@ -2,7 +2,10 @@ import type { DanceCount } from "./dance-motion";
 import { StartingPose, motionObservation, observe, type Baseline } from "./dance-recognition";
 import type { LessonId } from "./demo";
 import { PHRASES_PER_ROUND, createGame, routineSteps, type Game, type Judged } from "./game";
-import { builtInTrack, loadSong, play, saveSong, songTrack, tapTempo, videoSong, type Playback, type Song, type Track } from "./music";
+import {
+  BUILT_IN_ROUNDS, builtInSeconds, loadBuiltIn, loadSong, play, playlist, saveSong, songTrack, tapTempo, videoSong,
+  type Playback, type Selection, type Song, type Track,
+} from "./music";
 import { popVerdict } from "./verdict";
 import { rewards } from "./rewards";
 import { VideoError, openVideo, videoId } from "./youtube";
@@ -33,7 +36,19 @@ export function createPlayMode(deps: Deps) {
 
   let state: State = "idle", attempt = 0, note: string | null = null;
   let ctx: AudioContext | null = null;
-  let builtIn: Promise<Track> | null = null, song: Song | null = null, useSong = false;
+  let song: Song | null = null, useSong = false;
+  const savedKey = "line-dance-builtin";
+  let selected: Selection = playlist[0], demoStart = performance.now();
+  try { selected = playlist.find(t => t.id === localStorage.getItem(savedKey)) ?? selected; } catch { /* session only */ }
+  // Keep just the most recent decoded track in memory on tablets.
+  let builtIn: { choice: Selection; ready: Promise<Track> } | null = null;
+  function selectedTrack() {
+    if (builtIn?.choice === selected) return builtIn.ready;
+    const ready = loadBuiltIn(audio(), selected);
+    builtIn = { choice: selected, ready };
+    ready.catch(() => { if (builtIn?.ready === ready) builtIn = null; });
+    return ready;
+  }
   let track: Track | null = null, playback: Playback | null = null, game: Game | null = null;
   let starting = new StartingPose(), shownRound = -1, shownPhrase = -1;
   let resultAt = 0;
@@ -74,13 +89,15 @@ export function createPlayMode(deps: Deps) {
       status.textContent = "먼저 아래에서 박자를 맞춰 주세요.";
       return;
     }
+    loading++;
+    refreshMusic();
     const mine = ++attempt;
     setState("preparing");
     note = "음악과 카메라를 준비하고 있어요.";
     audio();
     try {
       const [chosen, camera] = await Promise.all([
-        useSong && song ? songTrack(song) : (builtIn ??= builtInTrack()), deps.ensureCamera()]);
+        useSong && song ? songTrack(song) : selectedTrack(), deps.ensureCamera()]);
       if (mine !== attempt) return;
       track = chosen;
       if (!camera) return begin(null);
@@ -89,7 +106,12 @@ export function createPlayMode(deps: Deps) {
       note = "정면을 보고 발을 조금 벌린 채 잠깐 멈춰 주세요.";
     } catch (error) {
       console.error(error);
-      if (mine === attempt) stop();
+      if (mine === attempt) {
+        stop();
+        panel.hidden = false;
+        musicButton.setAttribute("aria-expanded", "true");
+        status.textContent = "음악을 준비하지 못했어요. 다시 시도하거나 다른 곡을 골라 주세요.";
+      }
     }
   }
 
@@ -112,6 +134,7 @@ export function createPlayMode(deps: Deps) {
     playback?.stop();
     playback = null;
     game = null;
+    track = null;
     note = null;
     setState("idle");
   }
@@ -124,6 +147,7 @@ export function createPlayMode(deps: Deps) {
     if (summary.score > 0) rewards.play("finish");
     showResult(summary);
     game = null;
+    track = null;
     note = null;
     setState("result");
   }
@@ -197,23 +221,88 @@ export function createPlayMode(deps: Deps) {
   let preview: Playback | null = null, taps: number[] = [], loading = 0;
   try { link.value = localStorage.getItem("line-dance-youtube") ?? ""; } catch { /* No saved link. */ }
 
+  const listen = $("listen");
+  let sample: AudioBufferSourceNode | null = null, sampleRequest = 0;
+  const choices = playlist.map((item, i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.track = item.id;
+    const number = document.createElement("span"), title = document.createElement("b"), meta = document.createElement("small");
+    number.textContent = "0" + (i + 1);
+    title.textContent = item.name;
+    meta.textContent = `${item.genre} · ${item.bpm} BPM`;
+    button.append(number, title, meta);
+    button.onclick = () => {
+      loading++;
+      stopPreview();
+      selected = item;
+      useSong = false;
+      demoStart = performance.now();
+      try { localStorage.setItem(savedKey, item.id); } catch { /* session only */ }
+      refreshMusic();
+    };
+    $("playlist").append(button);
+    return button;
+  });
+
   function stopPreview() {
+    sampleRequest++;
+    if (sample) {
+      sample.onended = null;
+      sample.stop();
+      sample = null;
+    }
+    listen.textContent = "▶ 미리 듣기";
+    listen.setAttribute("aria-pressed", "false");
     preview?.stop();
     preview = null;
     taps = [];
     previewButton.setAttribute("aria-pressed", "false");
   }
+  // Audition the first two moves without a count-in or camera prompt.
+  listen.onclick = async () => {
+    if (listen.getAttribute("aria-pressed") === "true") return stopPreview();
+    const request = ++sampleRequest, context = audio();
+    listen.setAttribute("aria-pressed", "true");
+    listen.textContent = "■ 준비 중";
+    try {
+      const music = await selectedTrack();
+      if (request !== sampleRequest) return;
+      const source = context.createBufferSource(), gain = context.createGain();
+      sample = source;
+      source.buffer = music.buffer!;
+      source.connect(gain).connect(context.destination);
+      const when = context.currentTime + .05, duration = 16 * 60 / music.bpm;
+      gain.gain.setValueAtTime(1, when + duration - .28);
+      gain.gain.linearRampToValueAtTime(0, when + duration);
+      source.onended = () => { if (sample === source) stopPreview(); };
+      source.start(when, music.danceStart, duration);
+      demoStart = performance.now() + 50;
+      listen.textContent = "■ 듣기 중지";
+    } catch (error) {
+      if (request !== sampleRequest) return;
+      console.error(error);
+      stopPreview();
+      status.textContent = "이 곡을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.";
+    }
+  };
+
   function refreshMusic() {
     const mine = useSong && song;
-    $("useBuiltIn").setAttribute("aria-pressed", String(!mine));
+    listen.hidden = !!mine;
+    choices.forEach((button, i) => button.setAttribute("aria-pressed", String(!mine && selected === playlist[i])));
     settings.hidden = !mine;
     // YouTube asks that its player stays on screen while it plays.
     videoBox.hidden = !(mine && song!.video);
     $("videoTitle").textContent = mine && song!.video ? song!.name : "";
     if (videoBox.hidden) song?.video?.pause();
-    $("trackName").textContent = mine ? song!.name : "기본 음악";
-    $("tempo").textContent = mine ? song!.tuned ? song!.bpm + " BPM" : "박자 설정" : "80 BPM";
-    if (!mine) { status.textContent = "기본 음악은 80 BPM으로 안무를 두 번 반복해요."; return; }
+    $("trackName").textContent = mine ? song!.name : selected.name;
+    $("tempo").textContent = mine ? song!.tuned ? song!.bpm + " BPM" : "박자 설정" : selected.bpm + " BPM";
+    if (!mine) {
+      const seconds = Math.round(builtInSeconds(selected.bpm));
+      status.textContent = `안무 ${BUILT_IN_ROUNDS}회 · 약 ${seconds}초`;
+      return;
+    }
     $("tapHint").textContent = taps.length ? `${taps.length}번 두드렸어요` : "";
     if (!song!.tuned) {
       status.textContent = `${song!.name} · 들어 보기를 누르고, 음악의 박에 맞춰 두드리기 버튼을 8번 넘게 눌러 주세요.`;
@@ -242,8 +331,8 @@ export function createPlayMode(deps: Deps) {
     musicButton.setAttribute("aria-expanded", String(!panel.hidden));
     if (panel.hidden) stopPreview();
   };
-  $("useBuiltIn").onclick = () => { useSong = false; stopPreview(); refreshMusic(); };
   function setSong(next: Song) {
+    stopPreview();
     if (song?.video && song.video !== next.video) song.video.destroy();
     song = next;
     useSong = true;
@@ -259,6 +348,7 @@ export function createPlayMode(deps: Deps) {
     $("videoTitle").textContent = "영상을 불러오는 중…";
     videoBox.hidden = false;
     const failed = (error: unknown) => {
+      if (mine !== loading && song?.video?.id !== id) return;
       console.error(error);
       if (song?.video) { song.video.destroy(); song = null; }
       useSong = false;
@@ -296,10 +386,13 @@ export function createPlayMode(deps: Deps) {
     input.value = "";
     if (!file) return;
     stopPreview();
+    const mine = ++loading;
     status.textContent = "음악을 읽고 박자를 찾고 있어요.";
     try {
-      setSong(await loadSong(file, audio()));
+      const chosen = await loadSong(file, audio());
+      if (mine === loading) setSong(chosen);
     } catch (error) {
+      if (mine !== loading) return;
       console.error(error);
       status.textContent = "이 파일은 읽을 수 없어요. mp3나 m4a 파일로 다시 골라 주세요.";
     }
@@ -338,7 +431,11 @@ export function createPlayMode(deps: Deps) {
       musicButton.setAttribute("aria-expanded", "false");
     },
     /** Entering play mode: the chosen video's player comes back on screen. */
-    enter: refreshMusic,
+    enter() { demoStart = performance.now(); refreshMusic(); },
+    demoBeats(now: number) {
+      const bpm = useSong && song ? (song.tuned ? song.bpm : 80) : selected.bpm;
+      return (now - demoStart) * bpm / 60000;
+    },
     preview(beat: number) {
       if (state !== "idle") return;
       cells.forEach((cell, i) => cell.classList.toggle("now", i === Math.floor(beat / 4)));

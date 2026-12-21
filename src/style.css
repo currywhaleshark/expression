@@ -257,6 +257,29 @@ body:not([data-state=idle]) #start::before { clip-path:none; height:.72em; backg
   overflow:auto; width:min(33rem,calc(100% - 24px)); border:1px solid #65629d;
   background:#161632; box-shadow:0 15px 80px #000b; padding:1em; border-radius:1em;
 }
+#playlist { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5em; }
+#playlist button {
+  --tint:var(--gold); display:grid; grid-template-columns:auto 1fr; text-align:left;
+  gap:.12em .6em; padding:.7em; font-size:clamp(13px,1.34vw,20px);
+}
+#playlist [data-track=wave] { --tint:#70f2cc; }
+#playlist [data-track=roller] { --tint:var(--pink); }
+#playlist [data-track=neon] { --tint:#ac94ff; }
+#playlist span {
+  grid-row:span 2; width:2.4em; height:2.4em; display:grid; place-items:center; border-radius:50%;
+  font:1000 italic 1.15em var(--display); color:var(--tint); background:repeating-radial-gradient(#11112e 0 3px,#282549 4px 5px);
+  border:2px solid var(--tint);
+}
+#playlist small { color:#c7caed; font-size:.78em; }
+#playlist button[aria-pressed=true] span { background:var(--tint); color:#10112b; }
+.listen { border-bottom:1px solid var(--edge); padding-bottom:.8em; gap:.8em; }
+#listen { min-width:8em; }
+#songStatus { flex:1; min-width:7em; }
+@media (max-width:475px) {
+  #playlist button { grid-template-columns:1fr; padding:.55em; }
+  #playlist span { display:none; }
+  .panel.music { padding:.65em; }
+}
 .panel.settings { width:min(25em,94%); }
 .panel.characters { width:min(46rem,96%); }
 .panel .head { justify-content:space-between; margin-top:0; color:var(--cyan); }
