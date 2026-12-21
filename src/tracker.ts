@@ -2,7 +2,7 @@ import type { PoseLandmarker } from "@mediapipe/tasks-vision";
 import * as T from "three";
 import { OneEuro } from "./one-euro";
 import {
-  bodyVisible, facingCamera, feetVisible, focalPixels, freshMemory, imageMetrics, retarget, rootTravel,
+  bodyVisible, facingCamera, feetVisible, focalPixels, freshMemory, imageMetrics, retarget, rootTravel, turnBetween,
   tiltCorrection, trunkUp, type Calibration, type Point,
 } from "./retarget";
 import { emptyJoints, type Joints } from "./rig";
@@ -23,6 +23,9 @@ export type TrackFrame = {
 export type TrackerStats = { poseFps: number; inferenceMs: number; delegate: "GPU" | "CPU" };
 
 const CALIBRATION_FRAMES = 15;
+// A quick half turn takes about half a second, some 15 degrees a frame. Four times that is a glitch.
+const MAX_TURN_PER_FRAME = 60 * Math.PI / 180;
+const MAX_DOUBTED = 8;
 
 export async function startTracker(video: HTMLVideoElement, source: MediaStream,
   onFrame: (frame: TrackFrame) => void, preferCpu = false, poll = false) {
@@ -55,6 +58,8 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
   let samples: { hipX: number; invTorso: number; up: T.Vector3 }[] = [];
   let stopped = false, callback: number | undefined, raf = 0;
   let lastMedia = -1, frameCount = 0, windowStart = performance.now(), lastStamp = 0;
+  // The last landmarks that were believed, and how many frames in a row were not.
+  let trusted: Point[] | null = null, doubted = 0;
 
   function recalibrate() {
     calib = null;
@@ -84,7 +89,19 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
     if (!bodyVisible(image)) return onFrame({ ...raw, joints: null, status: "partial", image });
 
     const seconds = stamp / 1000;
-    const world = (result.worldLandmarks[0] as Point[]).map((p, i) => ({
+    // Now and then the model swaps left and right for a frame, which reads as the body
+    // spinning half a turn in a thirtieth of a second. Nobody turns that fast: such a frame
+    // is not drawn, and the body holds its last pose. A turn that stays is believed after
+    // a moment, so a real pivot still comes through.
+    let seen = result.worldLandmarks[0] as Point[];
+    if (trusted && doubted < MAX_DOUBTED && Math.abs(turnBetween(trusted, seen)) > MAX_TURN_PER_FRAME) {
+      doubted++;
+      seen = trusted;
+    } else {
+      doubted = 0;
+      trusted = seen;
+    }
+    const world = seen.map((p, i) => ({
       x: worldFilters[i * 3].filter(p.x, seconds),
       y: worldFilters[i * 3 + 1].filter(p.y, seconds),
       z: worldFilters[i * 3 + 2].filter(p.z, seconds),

@@ -94,7 +94,10 @@ export function retarget(world: Point[], travel: { x: number; z: number }, memor
   out.up.subVectors(shoulderMid, hipMid);
   if (out.up.lengthSq() < 1e-6) out.up.set(0, 1, 0);
   out.up.normalize();
-  out.left.subVectors(hipL, hipR);
+  // Which way the trunk faces comes from depth, the model's weakest reading. The shoulder line
+  // is half again as wide as the hip line, so adding it steadies the heading.
+  out.left.subVectors(hipL, hipR)
+    .add(corrected(world[L.shoulder.left], tilt)).sub(corrected(world[L.shoulder.right], tilt));
   if (out.left.lengthSq() < 1e-6) out.left.set(1, 0, 0);
   out.left.normalize();
   out.pelvis.set(0, 0, 0);
@@ -129,6 +132,15 @@ export function retarget(world: Point[], travel: { x: number; z: number }, memor
   for (const point of [out.pelvis, out.knee.left, out.knee.right, out.ankle.left, out.ankle.right,
     out.elbow.left, out.elbow.right, out.hand.left, out.hand.right]) point.add(shift);
   return out;
+}
+
+/** How far the trunk turned about the vertical between two sets of world landmarks, in radians. */
+export function turnBetween(before: Point[], after: Point[]) {
+  const heading = (w: Point[]) => Math.atan2(
+    (w[L.hip.left].z - w[L.hip.right].z) + (w[L.shoulder.left].z - w[L.shoulder.right].z),
+    (w[L.hip.left].x - w[L.hip.right].x) + (w[L.shoulder.left].x - w[L.shoulder.right].x));
+  const turn = heading(after) - heading(before);
+  return Math.atan2(Math.sin(turn), Math.cos(turn));
 }
 
 // The landmarks needed before the character is drawn at all.
