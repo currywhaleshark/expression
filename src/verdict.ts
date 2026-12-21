@@ -1,17 +1,39 @@
-// A verdict flashes over the dancer's side. "좋아요! 조금 늦었어요" shows the first word
-// large enough to read from across the room, and the rest on a second line.
-export function popVerdict(box: HTMLElement, text: string, grade: string) {
-  const split = text.indexOf("! ");
+import type { Grade } from "./game";
+import { rewards } from "./rewards";
+
+type Hit = { label: string; earned: number; combo: number };
+
+export function popVerdict(box: HTMLElement, text: string, grade: Grade, hit?: Hit) {
+  const [title, hint] = text.split("! ");
   const head = document.createElement("b");
-  head.textContent = split < 0 ? text : text.slice(0, split + 1);
-  box.replaceChildren(head);
-  if (split >= 0) {
+  head.textContent = grade === "unseen" ? "안 보였어요" : title.endsWith("!") ? title : title + "!";
+  box.replaceChildren();
+  if (hit) {
+    const label = document.createElement("small");
+    label.textContent = hit.label;
+    box.append(label);
+  }
+  box.append(head);
+  if (hit?.earned) {
+    const gain = document.createElement("strong");
+    gain.textContent = "+" + hit.earned.toLocaleString("ko-KR");
+    box.append(gain);
+  }
+  if (hint) {
     const rest = document.createElement("span");
-    rest.textContent = text.slice(split + 2);
+    rest.textContent = hint;
     box.append(rest);
   }
+  if (grade === "perfect" || grade === "good") {
+    const milestone = hit && hit.combo > 0 && hit.combo % 5 === 0;
+    rewards.play(milestone ? "combo" : grade);
+    if (milestone) {
+      const combo = document.createElement("em");
+      combo.textContent = hit.combo + " COMBO!";
+      box.append(combo);
+    }
+  }
   box.className = `verdict ${grade}`;
-  // Restart the pop animation even when the same grade repeats.
   void box.offsetWidth;
   box.classList.add("pop");
 }

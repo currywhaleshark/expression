@@ -1,9 +1,10 @@
 import "./style.css";
+import { rewards } from "./rewards";
 import { createCharacterPicker } from "./characters";
 import { footNames, stepActions } from "./choreography";
 import { compileDance, sampleDance, type DanceCount } from "./dance-motion";
 import { demoJoints, lessons, type LessonId } from "./demo";
-import { routine } from "./game";
+import { routine, routineSteps } from "./game";
 import { createPlayMode } from "./play";
 import { COUNT_IN, createPractice } from "./practice";
 import { L, type Point } from "./retarget";
@@ -26,7 +27,7 @@ const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as 
 const stage = createStage($("stage"));
 const video = $<HTMLVideoElement>("video");
 const preview = $<HTMLCanvasElement>("preview");
-const message = $("message"), stats = $("stats"), dots = $("dots"), videoBox = $("videoBox");
+const message = $("message"), stats = $("stats"), dots = $("dots");
 const cueFoot = $("cueFoot"), cueAction = $("cueAction");
 const buttons = {
   speed: $<HTMLButtonElement>("speed"), sound: $<HTMLButtonElement>("sound"),
@@ -35,7 +36,7 @@ const buttons = {
   practice: $<HTMLButtonElement>("modePractice"), play: $<HTMLButtonElement>("modePlay"),
 };
 
-let mode: "practice" | "play" = "practice";
+let mode: "practice" | "play" = "play";
 let lessonId: LessonId = "conga";
 let counts: DanceCount[] = [];
 let clockStart = performance.now(), clockOffset = 0, speed = 1;
@@ -90,6 +91,7 @@ function showDots(list: DanceCount[], chunk: number) {
   dots.replaceChildren(...list.slice(chunk * 8, chunk * 8 + 8).map((count, i) => {
     const dot = document.createElement("span");
     dot.textContent = String(i + 1);
+    dot.dataset.foot = count.foot;
     if (i > 0 && i % 4 === 0) dot.className = "gap";
     dot.title = `${footNames[count.foot]} · ${stepActions[count.action]}`;
     return dot;
@@ -97,6 +99,7 @@ function showDots(list: DanceCount[], chunk: number) {
 }
 
 function setMode(next: typeof mode) {
+  rewards.stop();
   if (mode === "play") playMode.leave();
   else practice.leave();
   mode = next;
@@ -104,7 +107,7 @@ function setMode(next: typeof mode) {
   buttons.practice.setAttribute("aria-pressed", String(next === "practice"));
   buttons.play.setAttribute("aria-pressed", String(next === "play"));
   nav.hidden = buttons.speed.hidden = buttons.sound.hidden = next === "play";
-  $("music").hidden = $("start").hidden = next === "practice";
+  $("music").hidden = next === "practice";
   buttons.camera.classList.toggle("primary", next === "practice");
   if (next === "practice") { practice.enter(); selectLesson(lessonId); }
   else {
@@ -117,12 +120,12 @@ function setMode(next: typeof mode) {
   if (!tracker) showMessage(idleMessage());
 }
 const idleMessage = () => mode === "play"
-  ? "시작을 누르면 카메라를 켜고, 음악에 맞춰 다섯 동작을 이어서 춰요."
-  : "카메라 켜기를 누르면 내 캐릭터가 나를 따라 움직여요.";
+  ? "카메라를 켜고 5가지 동작에 도전해요!"
+  : "카메라를 켜고 세 번 연속 성공하면 도장을 받아요!";
 
 function idlePose() {
   demoJoints(sampleDance(counts, 0), myPose);
-  stage.me.character.setGhost(true);
+  stage.me.character.setGhost(false);
 }
 
 // ---- controls ---------------------------------------------------------------
@@ -149,8 +152,31 @@ buttons.mirror.onclick = () => {
 };
 buttons.recenter.onclick = () => tracker?.recalibrate();
 buttons.camera.onclick = () => (tracker ? stopCamera() : void startCamera());
-buttons.practice.onclick = () => setMode("practice");
-buttons.play.onclick = () => setMode("play");
+buttons.practice.onclick = () => { if (mode !== "practice") setMode("practice"); };
+buttons.play.onclick = () => { if (mode !== "play") setMode("play"); };
+const settings = $("settings"), settingsPanel = $("settingsPanel");
+function toggleSettings(open: boolean) {
+  settingsPanel.hidden = !open;
+  settings.setAttribute("aria-expanded", String(open));
+}
+settings.onclick = () => toggleSettings(settingsPanel.hidden);
+$("settingsClose").onclick = () => toggleSettings(false);
+$("musicClose").onclick = () => $("music").click();
+$("fullscreen").hidden = !document.fullscreenEnabled;
+$("fullscreen").onclick = () => void (document.fullscreenElement
+  ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+document.addEventListener("click", event => {
+  const target = event.target as Element;
+  if (!target.closest("#settings, #settingsPanel")) toggleSettings(false);
+  if (!target.closest("#character, #characterPanel")) picker.close();
+  if (!target.closest("#music, #musicPanel, #videoBox, #start") && !$("musicPanel").hidden) $("music").click();
+});
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  toggleSettings(false);
+  picker.close();
+  if (!$("musicPanel").hidden) $("music").click();
+});
 
 const playMode = createPlayMode({
   async ensureCamera() {
@@ -171,6 +197,7 @@ const practice = createPractice({
 async function startCamera() {
   if (starting) return;
   starting = true;
+  rewards.unlock();
   buttons.camera.disabled = true;
   showMessage("카메라와 자세 인식 모델을 준비하고 있어요.");
   try {
@@ -191,8 +218,9 @@ async function startCamera() {
     }, params.get("cpu") === "1", onTimers);
     practice.camera(true);
     preview.hidden = false;
+    buttons.camera.classList.add("live");
     buttons.recenter.disabled = false;
-    buttons.camera.textContent = "카메라 끄기";
+    buttons.camera.title = $("cameraText").textContent = "카메라 끄기";
     showMessage("카메라 앞에 서 주세요.");
   } catch (error) {
     const name = (error as Error).name;
@@ -205,14 +233,16 @@ async function startCamera() {
 }
 
 function stopCamera() {
-  if (mode === "play") playMode.stop();
+  if (mode === "play" && document.body.dataset.state !== "result") playMode.stop();
   tracker?.stop();
   tracker = null;
   latest = null;
   practice.camera(false);
   preview.hidden = true;
+  buttons.camera.classList.remove("live");
+  rewards.stop();
   buttons.recenter.disabled = true;
-  buttons.camera.textContent = "카메라 켜기";
+  buttons.camera.title = $("cameraText").textContent = "카메라 켜기";
   stats.textContent = "";
   idlePose();
   showMessage(idleMessage());
@@ -220,7 +250,7 @@ function stopCamera() {
 
 function showMessage(text: string | null) {
   message.hidden = !text;
-  if (text) message.textContent = text;
+  if (text && message.textContent !== text) message.textContent = text;
 }
 
 const statusText: Record<TrackStatus, string | null> = {
@@ -290,8 +320,6 @@ function loop(now: number) {
   const looped = (beats: number) => (beats < 0 ? 0 : beats % total);
   const position = game ? Math.min(total, Math.max(0, game.position)) : waiting ? 0 : looped(beatsNow(now));
   demoJoints(sampleDance(list, position), demoPose);
-  // The YouTube player has to stay on screen, so the demo steps aside instead of hiding behind it.
-  stage.setDemoInset(videoBox.hidden ? 0 : videoBox.offsetLeft + videoBox.offsetWidth);
   stage.drawDemo(demoPose);
   if (fake) {
     const behind = game ? Math.min(total, Math.max(0, game.position - fakeShift))
@@ -302,16 +330,24 @@ function loop(now: number) {
   // The landing beat in progress: count i lands at position i + 1.
   const beat = Math.min(total - 1, Math.floor(position)), chunk = Math.floor(beat / 8);
   if (beat !== shownBeat || list !== shownList) {
-    if (shownBeat !== -1 && list === shownList && !game) click(beat % 4 === 0);
+    if (shownBeat !== -1 && list === shownList && mode === "practice") click(beat % 4 === 0);
     if (chunk !== shownChunk || list !== shownList) showDots(list, chunk);
     shownBeat = beat; shownChunk = chunk; shownList = list;
-    dots.querySelectorAll("span").forEach((dot, i) => dot.classList.toggle("now", i === beat - chunk * 8));
+    dots.querySelectorAll("span").forEach((dot, i) => {
+      dot.classList.toggle("now", i === beat % 8);
+      dot.classList.toggle("past", i < beat % 8);
+    });
+    document.body.dataset.pulse = String(beat % 2);
+    const nextStep = mode === "practice" ? lessons.find(l => l.id === lessonId)! : routineSteps[(chunk + 1) % routineSteps.length];
+    $("nextMove").textContent = game && (chunk + 1) * 8 >= total ? "마무리" : nextStep.name;
+    if (mode === "play" && !game) playMode.preview(beat);
     const count = list[beat];
     cueFoot.textContent = footNames[count.foot];
     cueFoot.className = count.foot;
     cueAction.textContent = stepActions[count.action];
   }
 
+  dots.style.setProperty("--beat", String(position / 8 - chunk));
   const fresh = !!tracker && !!latest && now - lastFrameAt < 600;
   if (tracker) {
     if (fresh && latest!.joints) {
@@ -344,10 +380,10 @@ function loop(now: number) {
 }
 
 stage.setMirror(true);
-setMode("practice");
+setMode("play");
 nextFrame(loop);
 
-createCharacterPicker({
+const picker = createCharacterPicker({
   apply: make => stage.setMyBody(make),
   pose: () => demoJoints(sampleDance(counts, 0), emptyJoints()),
   requested: params.get("character"),

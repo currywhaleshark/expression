@@ -37,7 +37,8 @@ export async function builtInTrack(rounds = 2): Promise<Track> {
   const bodyBeats = rounds * ROUND_BEATS;
   const ctx = new OfflineAudioContext(1, Math.ceil((LEAD_BEATS + bodyBeats + 4) * beat * rate), rate);
   const master = ctx.createGain();
-  master.gain.value = 0.8;
+  // Leave headroom for the live reward notes over the kick and snare.
+  master.gain.value = 0.43;
   master.connect(ctx.destination);
   const noise = ctx.createBuffer(1, rate, rate);
   const grain = noise.getChannelData(0);

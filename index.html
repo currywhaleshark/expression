@@ -6,41 +6,69 @@
   <title>라인댄스 따라 하기</title>
   <link rel="icon" href="./favicon.svg">
 </head>
-<body>
+<body data-mode="play">
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="playIcon" viewBox="0 0 24 24"><path d="M5 4Q5 1 8 3L21 11Q23 12 21 13L8 21Q5 23 5 20Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="cameraIcon" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/></symbol>
+    <symbol id="bolt" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M13 1h8l-7 9h7L6 24l4-11H3Z"/></symbol>
+  </svg>
   <header class="bar">
-    <h1>라인댄스 따라 하기</h1>
+    <h1 aria-label="라인댄스 따라 하기"><svg viewBox="0 0 40 32"><path d="M3 14v6m8-12v16M19 2v28M27 7v16m8-11v6" stroke-width="5"/></svg>LINE<span>DANCE</span></h1>
     <div class="modes">
-      <button id="modePractice" type="button" aria-pressed="true">연습</button>
-      <button id="modePlay" type="button" aria-pressed="false">플레이</button>
+      <button id="modePlay" type="button" aria-pressed="true"><svg><use href="#playIcon"/></svg>플레이</button>
+      <button id="modePractice" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5ZM6 11v6q6 5 12 0v-6M22 9v8"/></svg>연습</button>
     </div>
-    <nav id="lessons" aria-label="동작 고르기"></nav>
     <div class="controls">
-      <button id="music" type="button" aria-expanded="false" hidden>음악: 기본 음악</button>
-      <button id="start" type="button" class="primary" hidden>시작</button>
-      <button id="speed" type="button" aria-pressed="false">0.5배속</button>
-      <button id="sound" type="button" aria-pressed="false">박 소리</button>
-      <button id="character" type="button" aria-expanded="false">캐릭터</button>
-      <button id="mirror" type="button" aria-pressed="true">거울 보기</button>
-      <button id="recenter" type="button" disabled>가운데 다시 맞추기</button>
-      <button id="camera" type="button">카메라 켜기</button>
+      <button id="speed" type="button" aria-pressed="false" hidden>0.5배속</button>
+      <button id="sound" type="button" aria-pressed="false" hidden>박 소리</button>
+      <button id="music" type="button" aria-expanded="false" aria-label="음악 고르기"><svg viewBox="0 0 24 24"><path d="M8 17V5l13-3v12M8 9l13-3"/><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="15" rx="3" ry="2.5"/></svg><span id="trackName">기본 음악</span><span id="tempo">80 BPM</span></button>
+      <button id="character" type="button" aria-label="캐릭터" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2Z"/></svg><span>캐릭터</span></button>
+      <button id="camera" type="button"><svg><use href="#cameraIcon"/></svg><span id="cameraText">카메라 켜기</span></button>
+      <button id="sfx" type="button" aria-label="판정 효과음" title="판정 효과음" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="mute" d="m16 9 6 6m-6 0 6-6"/></svg></button>
+      <button id="settings" type="button" aria-label="화면 설정" title="화면 설정" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2.2 2v2l2.2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2.2-2v-2L2 9l2-3.5 3 .5 2-1Z"/><circle cx="12" cy="12" r="3.5"/></svg></button>
+      <button id="fullscreen" type="button" title="전체 화면" aria-label="전체 화면"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg></button>
     </div>
   </header>
+  <nav id="lessons" aria-label="동작 고르기" hidden></nav>
+  <div class="arena">
+    <aside class="media">
+      <div class="trackInfo"><b>YouTube</b><span id="videoTitle"></span></div>
+      <div id="videoBox" class="videoBox" hidden></div>
+      <canvas id="preview" class="preview" width="200" height="150" hidden></canvas>
+    </aside>
   <main id="stage">
-    <div class="label demo">시범</div>
-    <div class="label me">나</div>
+    <canvas id="backdrop" aria-hidden="true"></canvas>
+    <div class="platform demo"></div><div class="platform me"></div>
+    <div class="label demo">시범</div><div class="label me">나</div>
+    <div id="lane" class="lane">
+      <div class="meter"><span><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v5m-5 1h10"/></svg>SCORE</span><b id="score">000000</b></div>
+      <div class="route">
+        <span id="round"></span>
+        <div id="laneSteps" class="laneSteps"></div>
+      </div>
+      <div class="meter chain"><span><svg><use href="#bolt"/></svg>COMBO</span><b id="combo">0</b><small id="bonus"></small></div>
+    </div>
+    <button id="start" type="button" class="primary">게임 시작</button>
+    <p id="message" class="message"></p>
     <div class="cue" aria-live="polite">
-      <div class="cueTop"><b id="cueFoot"></b><div id="dots" class="dots"></div></div>
-      <p id="cueAction"></p>
+      <div class="current"><b id="cueFoot"></b><p id="cueAction"></p></div>
+      <div id="dots" class="dots"></div>
+      <div class="next"><b>다음 동작</b><p id="nextMove"></p></div>
     </div>
-    <div id="lane" class="lane" hidden>
-      <div id="laneSteps" class="laneSteps"></div>
-      <div class="hud"><span id="round"></span><b id="score">0</b><span id="combo"></span></div>
-    </div>
+    <section id="settingsPanel" class="panel settings" hidden>
+      <div class="row head"><b>화면 설정</b><button id="settingsClose" type="button">닫기</button></div>
+      <div class="row">
+        <button id="mirror" type="button" aria-pressed="true">거울 보기</button>
+        <button id="recenter" type="button" disabled>가운데 다시 맞추기</button>
+      </div>
+      <p id="stats" class="stats"></p>
+    </section>
     <div id="streak" class="streak" hidden><span id="streakLabel">도장까지</span><i></i><i></i><i></i></div>
     <p id="verdict" class="verdict" aria-live="polite"></p>
     <div id="stampPop" class="stampPop" hidden><b>참 잘했어요</b><span id="stampName"></span></div>
     <p id="countdown" class="countdown" hidden></p>
     <section id="musicPanel" class="panel music" hidden>
+      <div class="row head"><b>음악 고르기</b><button id="musicClose" type="button">닫기</button></div>
       <div class="row">
         <button id="useBuiltIn" type="button" aria-pressed="true">기본 음악</button>
         <label class="fileButton">내 음악 파일 고르기<input id="songFile" type="file" accept="audio/*" hidden></label>
@@ -71,8 +99,8 @@
       <div id="characterCards" class="cards"></div>
       <p id="characterStatus" class="hint" aria-live="polite"></p>
     </section>
-    <div id="videoBox" class="videoBox" hidden></div>
     <section id="result" class="panel result" hidden>
+      <strong class="resultTitle">STAGE CLEAR</strong>
       <p id="stars" class="stars"></p>
       <p id="resultScore" class="resultScore"></p>
       <p id="resultTally"></p>
@@ -83,10 +111,8 @@
         <button id="toPractice" type="button">연습하러 가기</button>
       </div>
     </section>
-    <p id="message" class="message">카메라 켜기를 누르면 내 캐릭터가 나를 따라 움직여요.</p>
-    <canvas id="preview" class="preview" width="200" height="150" hidden></canvas>
-    <p id="stats" class="stats"></p>
   </main>
+  </div>
   <video id="video" playsinline muted hidden></video>
   <script type="module" src="./src/main.ts"></script>
 </body>

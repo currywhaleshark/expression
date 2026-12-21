@@ -4,6 +4,7 @@ import type { LessonId } from "./demo";
 import { PHRASES_PER_ROUND, createGame, routineSteps, type Game, type Judged } from "./game";
 import { builtInTrack, loadSong, play, saveSong, songTrack, tapTempo, videoSong, type Playback, type Song, type Track } from "./music";
 import { popVerdict } from "./verdict";
+import { rewards } from "./rewards";
 import { VideoError, openVideo, videoId } from "./youtube";
 import type { TrackFrame } from "./tracker";
 
@@ -30,15 +31,12 @@ export function createPlayMode(deps: Deps) {
   const round = $("round"), score = $("score"), combo = $("combo");
   const panel = $("musicPanel"), result = $("result");
 
-  // Labels and messages at the top of the stage sit under the lane while it shows.
-  const measureLane = () => document.body.style.setProperty("--lane", `${lane.offsetHeight}px`);
-  new ResizeObserver(measureLane).observe(lane);
-
   let state: State = "idle", attempt = 0, note: string | null = null;
   let ctx: AudioContext | null = null;
   let builtIn: Promise<Track> | null = null, song: Song | null = null, useSong = false;
   let track: Track | null = null, playback: Playback | null = null, game: Game | null = null;
   let starting = new StartingPose(), shownRound = -1, shownPhrase = -1;
+  let resultAt = 0;
   let cells: HTMLElement[] = [], lastResults: Judged[] = [];
 
   function audio() {
@@ -48,10 +46,16 @@ export function createPlayMode(deps: Deps) {
   }
   function setState(next: State) {
     state = next;
-    startButton.textContent = next === "idle" || next === "result" ? "시작" : "그만";
+    document.body.dataset.state = next;
+    startButton.textContent = next === "idle" ? "게임 시작" : "중단";
     musicButton.disabled = next !== "idle" && next !== "result";
-    lane.hidden = next !== "running";
-    measureLane();
+    if (next === "idle") {
+      score.textContent = "000000";
+      combo.textContent = "0";
+      $("bonus").textContent = "";
+      lane.classList.remove("unscored");
+      drawLane(-1);
+    }
     if (next !== "running") { countdown.hidden = true; verdict.textContent = ""; }
     result.hidden = next !== "result";
   }
@@ -59,6 +63,8 @@ export function createPlayMode(deps: Deps) {
   // ---- flow -----------------------------------------------------------------
   async function start() {
     stopPreview();
+    rewards.unlock();
+    rewards.stop();
     panel.hidden = true;
     musicButton.setAttribute("aria-expanded", "false");
     // A video's beat has to be tapped in first: without it the steps would not fit the music.
@@ -92,12 +98,16 @@ export function createPlayMode(deps: Deps) {
     game = createGame(track!.bpm, track!.rounds, playback, baseline);
     note = baseline ? null : "카메라 없이 따라 하기만 해요. 판정은 하지 않아요.";
     shownRound = shownPhrase = -1;
-    score.textContent = "0";
-    combo.textContent = "";
+    score.textContent = "000000";
+    combo.textContent = "0";
+    $("bonus").textContent = "";
+    lane.classList.toggle("unscored", !baseline);
+    resultAt = 0;
     setState("running");
   }
 
   function stop() {
+    rewards.stop();
     attempt++;
     playback?.stop();
     playback = null;
@@ -110,7 +120,9 @@ export function createPlayMode(deps: Deps) {
     playback?.stop(1.5);
     playback = null;
     lastResults = game!.results;
-    showResult(game!.summary());
+    const summary = game!.summary();
+    if (summary.score > 0) rewards.play("finish");
+    showResult(summary);
     game = null;
     note = null;
     setState("result");
@@ -124,23 +136,33 @@ export function createPlayMode(deps: Deps) {
       name.textContent = step.name;
       group.append(name, ...step.halves.map(half => {
         const cell = document.createElement("span");
-        cell.textContent = half;
+        cell.title = half;
         cells.push(cell);
         return cell;
       }));
       return group;
     }));
-    round.textContent = track!.rounds > 1 ? `${roundIndex + 1}/${track!.rounds}번째` : "";
+    round.textContent = roundIndex < 0 ? "안무 미리보기" : `ROUND  ${roundIndex + 1} / ${track!.rounds}`;
   }
 
   function showJudged(judged: Judged) {
     if (Math.floor(judged.index / PHRASES_PER_ROUND) === shownRound) {
       cells[judged.index % PHRASES_PER_ROUND].classList.add(judged.grade);
     }
-    score.textContent = game!.score.toLocaleString("ko-KR");
-    combo.textContent = judged.combo >= 2 ? `${judged.combo}콤보` : "";
     if (!verdictText[judged.verdict]) return;
-    popVerdict(verdict, verdictText[judged.verdict], judged.grade);
+    score.textContent = String(game!.score).padStart(6, "0");
+    combo.textContent = String(judged.combo);
+    $("bonus").textContent = judged.combo ? `다음 점수 +${Math.min(5, judged.combo) * 10}%` : "";
+    const slot = judged.index % PHRASES_PER_ROUND, step = routineSteps[Math.floor(slot / 2)];
+    popVerdict(verdict, verdictText[judged.verdict], judged.grade, {
+      label: step.name + " · " + step.halves[slot % 2],
+      earned: judged.earned, combo: judged.combo,
+    });
+    if (judged.earned && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      for (const el of [score, combo]) el.animate([
+        { scale: "1" }, { scale: "1.24", color: "#fff", offset: .24 }, { scale: "1" },
+      ], 340);
+    }
   }
 
   function showResult(summary: ReturnType<Game["summary"]>) {
@@ -187,7 +209,10 @@ export function createPlayMode(deps: Deps) {
     settings.hidden = !mine;
     // YouTube asks that its player stays on screen while it plays.
     videoBox.hidden = !(mine && song!.video);
-    musicButton.textContent = `음악: ${mine ? song!.name.slice(0, 14) : "기본 음악"}`;
+    $("videoTitle").textContent = mine && song!.video ? song!.name : "";
+    if (videoBox.hidden) song?.video?.pause();
+    $("trackName").textContent = mine ? song!.name : "기본 음악";
+    $("tempo").textContent = mine ? song!.tuned ? song!.bpm + " BPM" : "박자 설정" : "80 BPM";
     if (!mine) { status.textContent = "기본 음악은 80 BPM으로 안무를 두 번 반복해요."; return; }
     $("tapHint").textContent = taps.length ? `${taps.length}번 두드렸어요` : "";
     if (!song!.tuned) {
@@ -231,6 +256,7 @@ export function createPlayMode(deps: Deps) {
     if (!id) { status.textContent = "유튜브 영상 주소가 아니에요. 주소를 다시 확인해 주세요."; return; }
     status.textContent = "유튜브 영상을 불러오고 있어요.";
     if (song?.video) { song.video.destroy(); song = null; useSong = false; refreshMusic(); status.textContent = "유튜브 영상을 불러오고 있어요."; }
+    $("videoTitle").textContent = "영상을 불러오는 중…";
     videoBox.hidden = false;
     const failed = (error: unknown) => {
       console.error(error);
@@ -247,6 +273,7 @@ export function createPlayMode(deps: Deps) {
       const video = await openVideo(videoBox, id, failed);
       if (mine !== loading) return video.destroy();
       setSong(videoSong(video));
+      if (document.body.dataset.mode !== "play") videoBox.hidden = true;
       try { localStorage.setItem("line-dance-youtube", link.value.trim()); } catch { /* Not remembered. */ }
     } catch (error) {
       if (mine === loading) failed(error);
@@ -306,14 +333,19 @@ export function createPlayMode(deps: Deps) {
       stop();
       stopPreview();
       panel.hidden = true;
+      song?.video?.pause();
       videoBox.hidden = true;
       musicButton.setAttribute("aria-expanded", "false");
     },
     /** Entering play mode: the chosen video's player comes back on screen. */
     enter: refreshMusic,
+    preview(beat: number) {
+      if (state !== "idle") return;
+      cells.forEach((cell, i) => cell.classList.toggle("now", i === Math.floor(beat / 4)));
+    },
     /** Text for the message box, or undefined to leave it to the camera status. */
     message: (): string | null | undefined =>
-      state === "running" && playback?.blocked() ? "왼쪽 유튜브 화면의 재생 버튼을 눌러 주세요."
+      state === "running" && playback?.blocked() ? "유튜브 영상의 재생 버튼을 눌러 주세요."
         : state === "preparing" || state === "baseline" || (state === "running" && note) ? note : undefined,
     /** Getting ready: the demo stands still in the starting pose. */
     waiting: () => state === "preparing" || state === "baseline",
@@ -346,8 +378,10 @@ export function createPlayMode(deps: Deps) {
         cells.forEach((cell, i) => cell.classList.toggle("now", i === phrase % PHRASES_PER_ROUND));
       }
       cells[phrase % PHRASES_PER_ROUND].style.setProperty("--progress", String(Math.min(1, Math.max(0, position / 4 - phrase))));
-      for (const judged of game.judgeDue(now)) showJudged(judged);
-      if (game.finished && position >= total + 1.6) finish();
+      const fresh = game.judgeDue(now);
+      for (const judged of fresh) showJudged(judged);
+      if (game.finished && !resultAt) resultAt = now + (note ? 0 : 1550);
+      if (resultAt && now >= resultAt && position >= total + 1.6) finish();
     },
   };
 }

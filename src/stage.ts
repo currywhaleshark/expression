@@ -1,4 +1,6 @@
 import * as T from "three";
+import { createBlockyCharacter } from "./blocky";
+import { paintBackdrop } from "./backdrop";
 import { disposeBody } from "./characters";
 import { createCharacter, type Joints } from "./rig";
 
@@ -23,11 +25,20 @@ export function makeRoom(scene: T.Scene, background = 0xe9f0ef) {
   scene.add(grid);
 }
 
-function panel(shirtColor: number) {
+function panel(shirtColor: number, coach = false) {
   const scene = new T.Scene();
-  makeRoom(scene);
+  scene.add(new T.HemisphereLight(0xfff8fb, 0xc3c1ff, 2.15));
+  const key = new T.DirectionalLight(0xfff0da, 2.1);
+  key.position.set(-3, 5, 4);
+  const rim = new T.DirectionalLight(coach ? 0x28edff : 0xff59de, 3.3);
+  rim.position.set(2, 2, -4);
+  scene.add(key, rim);
   // The body can be swapped for a loaded model; callers keep talking to `character`.
-  let body: Body = createCharacter(scene, shirtColor), ghost = false;
+  let body: Body = coach ? createBlockyCharacter(scene, {
+    skin: 0xbf7751, hair: 0x221937, shirt: 0x00bbca, pants: 0x443580,
+    accent: 0x50ffed, face: "shades", top: "headphones", badge: "bolt",
+  }) : createCharacter(scene, shirtColor);
+  let ghost = false;
   const character = {
     draw: (j: Joints) => body.draw(j),
     size: () => body.size ?? 1,
@@ -42,13 +53,14 @@ function panel(shirtColor: number) {
   }
   const camera = new T.PerspectiveCamera(34, 1, 0.05, 30);
   // Aimed below the waist and a step back, so the floor under the feet stays clear of the cue.
-  const target = new T.Vector3(0, 0.82, 0);
+  const target = new T.Vector3(0, 0.90, 0);
   // The camera only drifts once the dancer leaves the middle, so travel stays visible.
   function follow(center: T.Vector3) {
     const dx = center.x - target.x, dz = center.z - target.z;
-    if (Math.abs(dx) > 0.55) target.x += (dx - Math.sign(dx) * 0.55) * 0.2;
+    const travel = T.MathUtils.clamp(camera.aspect - .38, .17, .55);
+    if (Math.abs(dx) > travel) target.x += (dx - Math.sign(dx) * travel) * 0.25;
     if (Math.abs(dz) > 0.6) target.z += (dz - Math.sign(dz) * 0.6) * 0.2;
-    camera.position.set(target.x, 1.62, target.z + 4.9);
+    camera.position.set(target.x, 1.62, target.z + 5.4);
     camera.lookAt(target);
   }
   follow(target);
@@ -56,13 +68,14 @@ function panel(shirtColor: number) {
 }
 
 export function createStage(host: HTMLElement) {
-  const renderer = new T.WebGLRenderer({ antialias: true });
+  paintBackdrop(host.querySelector<HTMLCanvasElement>("#backdrop")!);
+  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.setScissorTest(true);
   host.appendChild(renderer.domElement);
-  const demo = panel(0x167d79);
+  const demo = panel(0x167d79, true);
   const me = panel(0xd9822b);
-  let mirrored = true, demoInset = 0;
+  let mirrored = true;
   const center = new T.Vector3();
 
   function render() {
@@ -79,11 +92,8 @@ export function createStage(host: HTMLElement) {
       renderer.setViewport(x, 0, w, height);
       renderer.setScissor(x, 0, w, height);
       p.camera.aspect = w / height;
-      // Something covers the left edge of the demo's side: centre the demo in what is left.
-      // The mirrored canvas is flipped afterwards, so there the picture moves the other way.
-      const shift = p === demo ? Math.min(demoInset, w * 0.6) / 2 : 0;
-      if (shift) p.camera.setViewOffset(w, height, mirrored ? shift : -shift, 0, w, height);
-      else p.camera.clearViewOffset();
+      // Keep a side step in frame on a tall, narrow phone.
+      p.camera.zoom = Math.min(1, p.camera.aspect * 1.52);
       p.camera.updateProjectionMatrix();
       renderer.render(p.scene, p.camera);
     });
@@ -95,8 +105,6 @@ export function createStage(host: HTMLElement) {
     drawMe(j: Joints) { me.character.draw(j); me.follow(center.copy(j.pelvis).multiplyScalar(me.character.size())); },
     /** Gives "me" another body. The demo keeps the built-in one. */
     setMyBody(make: (scene: T.Scene, color: number) => Body) { me.setBody(make); },
-    /** Width in CSS pixels that an overlay takes from the left edge of the demo's side. */
-    setDemoInset(width: number) { demoInset = width; },
     setMirror(on: boolean) {
       mirrored = on;
       renderer.domElement.style.transform = on ? "scaleX(-1)" : "";

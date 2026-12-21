@@ -3,6 +3,7 @@ import { StartingPose, motionObservation, observe, type Baseline, type Observati
 import { lessons, type LessonId } from "./demo";
 import { gradeOf } from "./game";
 import type { TrackFrame } from "./tracker";
+import { rewards } from "./rewards";
 import { popVerdict } from "./verdict";
 
 export const COUNT_IN = 4;
@@ -75,6 +76,7 @@ export function createPractice(deps: Deps) {
 
   function award(now: number) {
     const lesson = lessons.find(l => l.id === lessonId)!;
+    rewards.play("finish");
     stamps.add(lessonId);
     saveStamps();
     $("stampName").textContent = lesson.name;
@@ -105,7 +107,7 @@ export function createPractice(deps: Deps) {
     log.push({ lesson: lessonId, phrase: index, verdict: result, streak });
     if (log.length > 60) log.shift();
     // Standing and watching is fine: only a danced phrase gets a verdict on screen.
-    if (!earned && verdictText[result]) popVerdict(verdict, verdictText[result]!, gradeOf(result));
+    if (!earned && verdictText[result]) popVerdict(verdict, verdictText[result]!, result === "반대 방향" ? "miss" : gradeOf(result));
     render();
   }
 
@@ -128,6 +130,7 @@ export function createPractice(deps: Deps) {
     /** `origin` is the performance.now() time of lesson beat 0, `period` one beat in ms. */
     setClock(nextOrigin: number, nextPeriod: number, normalSpeed: boolean) {
       origin = nextOrigin; period = nextPeriod; fullSpeed = normalSpeed;
+      if (active) { verdict.replaceChildren(); stampPop.hidden = true; }
       frames = []; loop = []; streak = 0;
       // Skip any phrase already under way: it would be judged on half its frames.
       next = Math.max(0, Math.ceil(((performance.now() - origin) / period + 0.7) / PHRASE_BEATS));

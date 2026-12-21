@@ -23,7 +23,7 @@ export function routine(rounds: number): SequenceBlock[] {
 }
 
 export type Grade = "perfect" | "good" | "miss" | "unseen";
-export type Judged = { index: number; grade: Grade; verdict: PhraseResult["verdict"]; combo: number; timingShift?: number };
+export type Judged = { index: number; grade: Grade; verdict: PhraseResult["verdict"]; combo: number; earned: number; timingShift?: number };
 
 // The right step off the beat or mirrored still counts: the goal is learning the step.
 export function gradeOf(verdict: PhraseResult["verdict"]): Grade {
@@ -71,8 +71,9 @@ export function createGame(bpm: number, rounds: number, clock: { readonly beat0:
         else if (grade !== "unseen") combo++;
         bestCombo = Math.max(bestCombo, combo);
         // Each phrase in a streak is worth a little more, up to half again.
-        score += Math.round(points[grade] * (1 + 0.1 * Math.min(5, Math.max(0, combo - 1))));
-        const judged = { index, grade, verdict, combo, timingShift };
+        const earned = Math.round(points[grade] * (1 + 0.1 * Math.min(5, Math.max(0, combo - 1))));
+        score += earned;
+        const judged = { index, grade, verdict, combo, earned, timingShift };
         results.push(judged);
         fresh.push(judged);
       }
