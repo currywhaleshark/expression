@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>라인댄스 따라 하기</title>
+  <link rel="icon" href="./favicon.svg">
+</head>
+<body>
+  <header class="bar">
+    <h1>라인댄스 따라 하기</h1>
+    <div class="modes">
+      <button id="modePractice" type="button" aria-pressed="true">연습</button>
+      <button id="modePlay" type="button" aria-pressed="false">플레이</button>
+    </div>
+    <nav id="lessons" aria-label="동작 고르기"></nav>
+    <div class="controls">
+      <button id="music" type="button" aria-expanded="false" hidden>음악: 기본 음악</button>
+      <button id="start" type="button" class="primary" hidden>시작</button>
+      <button id="speed" type="button" aria-pressed="false">0.5배속</button>
+      <button id="sound" type="button" aria-pressed="false">박 소리</button>
+      <button id="mirror" type="button" aria-pressed="true">거울 보기</button>
+      <button id="recenter" type="button" disabled>가운데 다시 맞추기</button>
+      <button id="camera" type="button">카메라 켜기</button>
+    </div>
+  </header>
+  <main id="stage">
+    <div class="label demo">시범</div>
+    <div class="label me">나</div>
+    <div class="cue" aria-live="polite">
+      <div id="dots" class="dots"></div>
+      <p><b id="cueFoot"></b> <span id="cueAction"></span></p>
+    </div>
+    <div id="lane" class="lane" hidden>
+      <div id="laneSteps" class="laneSteps"></div>
+      <div class="hud"><span id="round"></span><b id="score">0</b><span id="combo"></span></div>
+    </div>
+    <p id="verdict" class="verdict" aria-live="polite"></p>
+    <p id="countdown" class="countdown" hidden></p>
+    <section id="musicPanel" class="panel music" hidden>
+      <div class="row">
+        <button id="useBuiltIn" type="button" aria-pressed="true">기본 음악</button>
+        <label class="fileButton">내 음악 파일 고르기<input id="songFile" type="file" accept="audio/*" hidden></label>
+      </div>
+      <p id="songStatus" class="hint">기본 음악은 80 BPM으로 안무를 두 번 반복해요.</p>
+      <div id="songSettings" hidden>
+        <div class="row"><span class="name">빠르기</span>
+          <button id="bpmDown" type="button" aria-label="빠르기 내리기">−</button><output id="bpmValue"></output>
+          <button id="bpmUp" type="button" aria-label="빠르기 올리기">+</button>
+          <button id="bpmHalf" type="button">절반</button><button id="bpmDouble" type="button">두 배</button></div>
+        <div class="row"><span class="name">첫 박</span>
+          <button id="beatEarlier" type="button">◀ 당기기</button><output id="beatValue"></output>
+          <button id="beatLater" type="button">밀기 ▶</button></div>
+        <div class="row"><span class="name">춤 시작</span>
+          <button id="startEarlier" type="button">−8박</button><output id="startValue"></output>
+          <button id="startLater" type="button">+8박</button></div>
+        <div class="row"><button id="songPreview" type="button" aria-pressed="false">박 소리와 함께 들어 보기</button></div>
+        <p class="hint">박 소리가 음악의 박과 겹쳐 들리면 맞은 거예요. 높은 소리는 동작이 바뀌는 박이에요.</p>
+      </div>
+    </section>
+    <section id="result" class="panel result" hidden>
+      <p id="stars" class="stars"></p>
+      <p id="resultScore" class="resultScore"></p>
+      <p id="resultTally"></p>
+      <ul id="resultSteps"></ul>
+      <p id="resultTip" class="hint"></p>
+      <div class="row">
+        <button id="again" type="button" class="primary">다시 하기</button>
+        <button id="toPractice" type="button">연습하러 가기</button>
+      </div>
+    </section>
+    <p id="message" class="message">카메라 켜기를 누르면 내 캐릭터가 나를 따라 움직여요.</p>
+    <canvas id="preview" class="preview" width="200" height="150" hidden></canvas>
+    <p id="stats" class="stats"></p>
+  </main>
+  <video id="video" playsinline muted hidden></video>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

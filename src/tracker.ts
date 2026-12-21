@@ -1,0 +1,145 @@
+import type { PoseLandmarker } from "@mediapipe/tasks-vision";
+import * as T from "three";
+import { OneEuro } from "./one-euro";
+import {
+  bodyVisible, facingCamera, feetVisible, focalPixels, freshMemory, imageMetrics, retarget, rootTravel,
+  tiltCorrection, trunkUp, type Calibration, type Point,
+} from "./retarget";
+import { emptyJoints, type Joints } from "./rig";
+
+export type TrackStatus = "none" | "many" | "partial" | "feet" | "calibrating" | "ok";
+export type TrackFrame = {
+  joints: Joints | null;
+  status: TrackStatus;
+  image: Point[] | null;
+  calibrated: boolean;
+  /** When the frame was captured, on the performance.now() clock. */
+  time: number;
+  /** Unfiltered model output for every person seen: the judges read these. */
+  people: Point[][];
+  world: Point[][];
+};
+
+export type TrackerStats = { poseFps: number; inferenceMs: number; delegate: "GPU" | "CPU" };
+
+const CALIBRATION_FRAMES = 15;
+
+export async function startTracker(video: HTMLVideoElement, source: MediaStream,
+  onFrame: (frame: TrackFrame) => void, preferCpu = false) {
+  video.srcObject = source;
+  video.muted = true;
+  video.playsInline = true;
+  await video.play();
+
+  const { FilesetResolver, PoseLandmarker } = await import("@mediapipe/tasks-vision");
+  const files = await FilesetResolver.forVisionTasks(new URL("pose", document.baseURI).href);
+  const create = (delegate: "GPU" | "CPU") => PoseLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: new URL("pose/pose_landmarker_lite.task", document.baseURI).href, delegate },
+    runningMode: "VIDEO", numPoses: 2, outputSegmentationMasks: false,
+  });
+  let detector: PoseLandmarker;
+  let delegate: "GPU" | "CPU" = preferCpu ? "CPU" : "GPU";
+  try {
+    detector = await create(delegate);
+  } catch {
+    delegate = "CPU";
+    detector = await create(delegate);
+  }
+
+  const stats: TrackerStats = { poseFps: 0, inferenceMs: 0, delegate };
+  const worldFilters = Array.from({ length: 33 * 3 }, () => new OneEuro(1.4, 0.6));
+  const travelFilters = [new OneEuro(0.9, 0.8), new OneEuro(0.5, 0.3)];
+  const memory = freshMemory();
+  const joints = emptyJoints();
+  let calib: Calibration | null = null;
+  let samples: { hipX: number; invTorso: number; up: T.Vector3 }[] = [];
+  let stopped = false, callback: number | undefined, raf = 0;
+  let lastMedia = -1, frameCount = 0, windowStart = performance.now(), lastStamp = 0;
+
+  function recalibrate() {
+    calib = null;
+    samples = [];
+    travelFilters.forEach(f => f.reset());
+  }
+
+  function analyse(now: number, time = now) {
+    // detectForVideo needs strictly increasing timestamps.
+    const stamp = Math.max(now, lastStamp + 1);
+    lastStamp = stamp;
+    const began = performance.now();
+    const result = detector.detectForVideo(video, stamp);
+    const spent = performance.now() - began;
+    stats.inferenceMs = stats.inferenceMs ? stats.inferenceMs * 0.9 + spent * 0.1 : spent;
+    frameCount++;
+    if (began - windowStart >= 1000) {
+      stats.poseFps = frameCount * 1000 / (began - windowStart);
+      frameCount = 0;
+      windowStart = began;
+    }
+    const raw = { time, people: result.landmarks as Point[][], world: result.worldLandmarks as Point[][], calibrated: !!calib };
+    const people = result.landmarks.length;
+    if (people === 0) return onFrame({ ...raw, joints: null, status: "none", image: null });
+    const image = result.landmarks[0] as Point[];
+    if (people > 1) return onFrame({ ...raw, joints: null, status: "many", image });
+    if (!bodyVisible(image)) return onFrame({ ...raw, joints: null, status: "partial", image });
+
+    const seconds = stamp / 1000;
+    const world = (result.worldLandmarks[0] as Point[]).map((p, i) => ({
+      x: worldFilters[i * 3].filter(p.x, seconds),
+      y: worldFilters[i * 3 + 1].filter(p.y, seconds),
+      z: worldFilters[i * 3 + 2].filter(p.z, seconds),
+      visibility: image[i].visibility ?? p.visibility,
+    }));
+    const width = video.videoWidth || 640, height = video.videoHeight || 480;
+    const feet = feetVisible(image);
+
+    if (!calib) {
+      if (feet && facingCamera(world)) {
+        const { hipX, torso } = imageMetrics(image, width, height);
+        samples.push({ hipX, invTorso: 1 / torso, up: trunkUp(world) });
+      } else samples = [];
+      if (samples.length >= CALIBRATION_FRAMES) {
+        const mean = (key: "hipX" | "invTorso") => samples.reduce((s, v) => s + v[key], 0) / samples.length;
+        const up = samples.reduce((sum, v) => sum.add(v.up), new T.Vector3());
+        calib = { hipX: mean("hipX"), invTorso: mean("invTorso"), focal: focalPixels(width), tilt: tiltCorrection(up) };
+      }
+    }
+    const root = calib ? rootTravel(image, width, height, calib) : { x: 0, z: 0 };
+    const travel = { x: travelFilters[0].filter(root.x, seconds), z: travelFilters[1].filter(root.z, seconds) };
+    retarget(world, travel, memory, joints, calib?.tilt);
+    onFrame({ ...raw, joints, status: !feet ? "feet" : calib ? "ok" : "calibrating", image, calibrated: !!calib });
+  }
+
+  function onVideoFrame(now: number, metadata: VideoFrameCallbackMetadata) {
+    if (stopped) return;
+    // Judge a movement by when the camera saw it, not when the frame reached the page.
+    const capture = metadata.captureTime;
+    const time = capture !== undefined && capture > 0 && capture <= now ? capture : metadata.presentationTime;
+    try { analyse(now, time); } catch (error) { console.error(error); }
+    callback = video.requestVideoFrameCallback(onVideoFrame);
+  }
+  function onAnimation(now: number) {
+    if (stopped) return;
+    if (video.readyState >= 2 && video.currentTime !== lastMedia) {
+      lastMedia = video.currentTime;
+      try { analyse(now); } catch (error) { console.error(error); }
+    }
+    raf = requestAnimationFrame(onAnimation);
+  }
+  if (typeof video.requestVideoFrameCallback === "function") callback = video.requestVideoFrameCallback(onVideoFrame);
+  else raf = requestAnimationFrame(onAnimation);
+
+  return {
+    stats,
+    recalibrate,
+    stop() {
+      stopped = true;
+      if (callback !== undefined) video.cancelVideoFrameCallback(callback);
+      cancelAnimationFrame(raf);
+      detector.close();
+      source.getTracks().forEach(track => track.stop());
+      video.srcObject = null;
+    },
+  };
+}
+export type Tracker = Awaited<ReturnType<typeof startTracker>>;
