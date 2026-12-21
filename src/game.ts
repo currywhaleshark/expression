@@ -26,7 +26,7 @@ export type Grade = "perfect" | "good" | "miss" | "unseen";
 export type Judged = { index: number; grade: Grade; verdict: PhraseResult["verdict"]; combo: number; timingShift?: number };
 
 // The right step off the beat or mirrored still counts: the goal is learning the step.
-function gradeOf(verdict: PhraseResult["verdict"]): Grade {
+export function gradeOf(verdict: PhraseResult["verdict"]): Grade {
   switch (verdict) {
     case "정박": return "perfect";
     case "한 박 늦음": case "박자 다시 확인": case "반대 방향": return "good";
@@ -36,9 +36,10 @@ function gradeOf(verdict: PhraseResult["verdict"]): Grade {
 }
 const points: Record<Grade, number> = { perfect: 1000, good: 600, miss: 0, unseen: 0 };
 
-// `beat0` is the performance.now() time of dance beat 0. Without a baseline (no camera)
-// the routine still plays and every phrase is left unjudged.
-export function createGame(bpm: number, rounds: number, beat0: number, baseline: Baseline | null) {
+// `clock.beat0` is the performance.now() time of dance beat 0; it is read afresh each time
+// because a streamed song can stall. Without a baseline (no camera) the routine still plays
+// and every phrase is left unjudged.
+export function createGame(bpm: number, rounds: number, clock: { readonly beat0: number }, baseline: Baseline | null) {
   const sequence = routine(rounds);
   const counts = compileDance(sequence);
   const phrases = dancePhrases(sequence);
@@ -51,11 +52,11 @@ export function createGame(bpm: number, rounds: number, beat0: number, baseline:
     counts, phrases, results,
     get score() { return score; },
     get finished() { return results.length === phrases.length; },
-    position: (now: number) => (now - beat0) / period,
+    position: (now: number) => (now - clock.beat0) / period,
     addFrame(frame: Observation) { if (baseline) frames.push(frame); },
     // A phrase is judged 1.5 beats after it ends, so a late dancer is still seen whole.
     judgeDue(now: number): Judged[] {
-      const t = (now - beat0) / period, fresh: Judged[] = [];
+      const beat0 = clock.beat0, t = (now - beat0) / period, fresh: Judged[] = [];
       while (results.length < phrases.length && t >= phrases[results.length].start + 5.55) {
         const index = results.length, phrase = phrases[index];
         const from = beat0 + phrase.start * period;

@@ -25,7 +25,7 @@ export type TrackerStats = { poseFps: number; inferenceMs: number; delegate: "GP
 const CALIBRATION_FRAMES = 15;
 
 export async function startTracker(video: HTMLVideoElement, source: MediaStream,
-  onFrame: (frame: TrackFrame) => void, preferCpu = false) {
+  onFrame: (frame: TrackFrame) => void, preferCpu = false, poll = false) {
   video.srcObject = source;
   video.muted = true;
   video.playsInline = true;
@@ -124,10 +124,13 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
       lastMedia = video.currentTime;
       try { analyse(now); } catch (error) { console.error(error); }
     }
-    raf = requestAnimationFrame(onAnimation);
+    raf = nextFrame(onAnimation);
   }
-  if (typeof video.requestVideoFrameCallback === "function") callback = video.requestVideoFrameCallback(onVideoFrame);
-  else raf = requestAnimationFrame(onAnimation);
+  // `poll` reads frames on a timer: a page that is not being drawn gets no frame callbacks.
+  const nextFrame = (run: FrameRequestCallback) =>
+    poll ? window.setTimeout(() => run(performance.now()), 16) : requestAnimationFrame(run);
+  if (!poll && typeof video.requestVideoFrameCallback === "function") callback = video.requestVideoFrameCallback(onVideoFrame);
+  else raf = nextFrame(onAnimation);
 
   return {
     stats,
@@ -136,6 +139,7 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
       stopped = true;
       if (callback !== undefined) video.cancelVideoFrameCallback(callback);
       cancelAnimationFrame(raf);
+      clearTimeout(raf);
       detector.close();
       source.getTracks().forEach(track => track.stop());
       video.srcObject = null;

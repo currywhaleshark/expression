@@ -76,6 +76,41 @@ button { font: inherit; }
 }
 .stats:empty { display: none; }
 
+/* ---- practice stamps ---- */
+.bar button.stamped::after {
+  content: "✓"; display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; margin-left: 6px;
+  border-radius: 50%; border: 2px solid #d43d2f; color: #d43d2f; background: #fff; font-size: 0.8em; font-weight: 900;
+  transform: rotate(-12deg);
+}
+.bar button.quiet { border-color: transparent; background: none; color: #5b7470; text-decoration: underline; }
+.streak {
+  position: absolute; left: calc(50% + 68px); top: 13px; display: flex; align-items: center; gap: 6px;
+  padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.9); font-weight: 700; pointer-events: none;
+}
+.streak i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #d43d2f; }
+.streak i.on { background: #d43d2f; }
+.streak.done { color: #d43d2f; }
+.streak.done i { display: none; }
+.stampPop {
+  position: absolute; left: 75%; top: 42%; width: clamp(150px, 26vh, 240px); aspect-ratio: 1; margin: 0;
+  display: grid; place-content: center; gap: 4px; text-align: center; border-radius: 50%;
+  border: 6px double #d43d2f; color: #d43d2f; background: rgba(255, 255, 255, 0.88);
+  font-size: clamp(0.9rem, 2.6vh, 1.3rem); pointer-events: none; opacity: 0; transform: translate(-50%, -50%) rotate(-12deg);
+}
+.stampPop b { font-size: 1.5em; }
+.stampPop.show { animation: stamp 4s ease-out forwards; }
+@keyframes stamp {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-12deg) scale(2.4); }
+  7% { opacity: 1; transform: translate(-50%, -50%) rotate(-12deg) scale(0.94); }
+  11% { transform: translate(-50%, -50%) rotate(-12deg) scale(1); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(-12deg) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stampPop.show { animation: stampFade 4s linear forwards; }
+  @keyframes stampFade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+}
+
 /* ---- play mode ---- */
 body[data-mode="play"] .message { top: 138px; }
 .lane { position: absolute; top: 58px; left: 14px; right: 14px; display: flex; gap: 8px; pointer-events: none; }
@@ -135,6 +170,13 @@ body[data-mode="play"] .message { top: 138px; }
 
 .countdown.word { font-size: clamp(2.4rem, 11vh, 6rem); -webkit-text-stroke: 2px #167d79; }
 
+/* YouTube requires its player to be visible and at least 200px each way. */
+.videoBox {
+  position: absolute; left: 12px; top: 146px; width: 200px; height: 200px; z-index: 2;
+  border-radius: 10px; overflow: hidden; border: 2px solid #fff; background: #000;
+}
+.videoBox iframe { display: block; width: 100%; height: 100%; border: 0; }
+
 #stage > .panel { z-index: 3; }
 .panel {
   position: absolute; padding: 14px 18px; border-radius: 16px; background: #fff;
@@ -155,6 +197,9 @@ body[data-mode="play"] .message { top: 138px; }
 .panel button[aria-pressed="true"] { background: #167d79; border-color: #167d79; color: #fff; }
 .panel button.primary { background: #d9822b; border-color: #d9822b; color: #fff; font-weight: 700; }
 .fileButton:focus-within { outline: 2px solid #167d79; }
+.panel input[type="url"] {
+  flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #b9cbc7; font: inherit;
+}
 .panel .name { width: 60px; font-weight: 700; }
 .panel output { min-width: 96px; text-align: center; font-weight: 700; }
 .hint { color: #5b7470; font-size: 0.9rem; }

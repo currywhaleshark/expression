@@ -4,6 +4,7 @@ import { compileDance, sampleDance, type DanceCount } from "./dance-motion";
 import { demoJoints, lessons, type LessonId } from "./demo";
 import { routine } from "./game";
 import { createPlayMode } from "./play";
+import { COUNT_IN, createPractice } from "./practice";
 import { L, type Point } from "./retarget";
 import { emptyJoints, type Joints } from "./rig";
 import { createStage } from "./stage";
@@ -15,6 +16,10 @@ const params = new URLSearchParams(location.search);
 const synthetic = params.get("source") === "synthetic";
 // Test knob for the synthetic dancer: how many beats behind the music it dances.
 const fakeShift = Number(params.get("fakeShift")) || 0;
+// Test knob: run on timers instead of animation frames, for a window that is not being drawn.
+const onTimers = params.has("timer");
+const nextFrame = (run: FrameRequestCallback) =>
+  onTimers ? window.setTimeout(() => run(performance.now()), 16) : requestAnimationFrame(run);
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
 
 const stage = createStage($("stage"));
@@ -55,15 +60,26 @@ function beatsNow(now = performance.now()) {
   return clockOffset + (now - clockStart) / 1000 * BPM / 60 * speed;
 }
 
+// The practice judge follows the same clock as the demo.
+function syncPractice() {
+  const period = 60000 / (BPM * speed);
+  practice.setClock(clockStart - clockOffset * period, period, speed === 1);
+}
+function restartClock(lead = 0) {
+  clockStart = performance.now();
+  clockOffset = -lead;
+  syncPractice();
+}
+
 function setCounts(list: DanceCount[]) {
   counts = list;
-  clockStart = performance.now();
-  clockOffset = 0;
+  restartClock(mode === "practice" && practice.judging() ? COUNT_IN : 0);
   if (!tracker) idlePose();
 }
 
 function selectLesson(id: LessonId) {
   lessonId = id;
+  practice.setLesson(id);
   for (const button of nav.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.id === id));
   setCounts(compileDance(lessons.find(l => l.id === id)!.sequence));
 }
@@ -81,6 +97,7 @@ function showDots(list: DanceCount[], chunk: number) {
 
 function setMode(next: typeof mode) {
   if (mode === "play") playMode.leave();
+  else practice.leave();
   mode = next;
   document.body.dataset.mode = next;
   buttons.practice.setAttribute("aria-pressed", String(next === "practice"));
@@ -88,12 +105,13 @@ function setMode(next: typeof mode) {
   nav.hidden = buttons.speed.hidden = buttons.sound.hidden = next === "play";
   $("music").hidden = $("start").hidden = next === "practice";
   buttons.camera.classList.toggle("primary", next === "practice");
-  if (next === "practice") selectLesson(lessonId);
+  if (next === "practice") { practice.enter(); selectLesson(lessonId); }
   else {
     // Until a game starts the demo loops one round, so the routine can be previewed.
     speed = 1;
     buttons.speed.setAttribute("aria-pressed", "false");
     setCounts(compileDance(routine(1)));
+    playMode.enter();
   }
   if (!tracker) showMessage(idleMessage());
 }
@@ -113,6 +131,7 @@ buttons.speed.onclick = () => {
   clockOffset = position;
   clockStart = performance.now();
   buttons.speed.setAttribute("aria-pressed", String(speed === 0.5));
+  syncPractice();
 };
 buttons.sound.onclick = () => {
   sound = !sound;
@@ -143,6 +162,11 @@ const playMode = createPlayMode({
   },
 });
 
+const practice = createPractice({
+  restart: () => restartClock(COUNT_IN),
+  click: accent => click(accent),
+});
+
 async function startCamera() {
   if (starting) return;
   starting = true;
@@ -161,8 +185,10 @@ async function startCamera() {
       latest = frame;
       lastFrameAt = performance.now();
       drawPreview(frame.image);
-      playMode.onFrame(frame);
-    }, params.get("cpu") === "1");
+      if (mode === "play") playMode.onFrame(frame);
+      else practice.onFrame(frame);
+    }, params.get("cpu") === "1", onTimers);
+    practice.camera(true);
     preview.hidden = false;
     buttons.recenter.disabled = false;
     buttons.camera.textContent = "카메라 끄기";
@@ -182,6 +208,7 @@ function stopCamera() {
   tracker?.stop();
   tracker = null;
   latest = null;
+  practice.camera(false);
   preview.hidden = true;
   buttons.recenter.disabled = true;
   buttons.camera.textContent = "카메라 켜기";
@@ -257,12 +284,15 @@ function loop(now: number) {
   // A game runs on the music's clock; otherwise the lesson or routine preview loops.
   const game = mode === "play" ? playMode.running(now) : null;
   const list = game?.counts ?? counts, total = list.length;
-  const position = game ? Math.min(total, Math.max(0, game.position))
-    : mode === "play" && playMode.waiting() ? 0 : ((beatsNow(now) % total) + total) % total;
+  const waiting = mode === "play" ? playMode.waiting() : practice.waiting();
+  // Before beat 0 (a count-in) the demo holds the starting pose.
+  const looped = (beats: number) => (beats < 0 ? 0 : beats % total);
+  const position = game ? Math.min(total, Math.max(0, game.position)) : waiting ? 0 : looped(beatsNow(now));
   demoJoints(sampleDance(list, position), demoPose);
   stage.drawDemo(demoPose);
   if (fake) {
-    const behind = game ? Math.min(total, Math.max(0, game.position - fakeShift)) : position;
+    const behind = game ? Math.min(total, Math.max(0, game.position - fakeShift))
+      : waiting ? 0 : looped(beatsNow(now) - fakeShift);
     fake.draw(demoJoints(sampleDance(list, behind), syntheticPose));
   }
 
@@ -286,7 +316,8 @@ function loop(now: number) {
       stage.me.character.setGhost(false);
     } else stage.me.character.setGhost(true);
   }
-  const fromGame = mode === "play" ? playMode.message() : undefined;
+  const fromGame = mode === "play" ? playMode.message()
+    : fresh ? practice.message(now, latest!.status === "ok") : undefined;
   if (fromGame !== undefined) showMessage(fromGame);
   else if (tracker) showMessage(fresh ? statusText[latest!.status] : "카메라 영상을 기다리고 있어요.");
   else if (overridden) showMessage(idleMessage());
@@ -294,6 +325,7 @@ function loop(now: number) {
   stage.drawMe(myPose);
   stage.render();
   if (mode === "play") playMode.tick(now);
+  else practice.tick(now);
 
   renderFrames++;
   if (now - lastStats > 500) {
@@ -305,13 +337,14 @@ function loop(now: number) {
       stats.textContent = `화면 ${renderFps.toFixed(0)}fps\n인식 ${s.poseFps.toFixed(0)}fps · ${s.inferenceMs.toFixed(0)}ms · ${s.delegate}`;
     }
   }
-  requestAnimationFrame(loop);
+  nextFrame(loop);
 }
 
 stage.setMirror(true);
 setMode("practice");
-requestAnimationFrame(loop);
+nextFrame(loop);
 
 // Exposed for automated checks.
 Object.assign(window, { __dance: { get frame() { return latest; }, landmarks: L, demoPose, myPose,
-  get results() { return playMode.lastResults(); } } });
+  get results() { return playMode.lastResults(); },
+  get practice() { return { log: practice.log(), stamps: practice.stamps() }; } } });

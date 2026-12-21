@@ -1,10 +1,12 @@
 import { detectBeats } from "./beat-detect";
+import type { Video } from "./youtube";
 
 export const ROUND_BEATS = 40;
 export const LEAD_BEATS = 8;
 
-// A song with a beat grid. danceStart is where dance beat 0 falls, in seconds of the buffer.
-export type Track = { name: string; buffer: AudioBuffer; bpm: number; danceStart: number; rounds: number };
+// A song with a beat grid: a decoded audio buffer or a YouTube video. danceStart is where
+// dance beat 0 falls, in seconds of the song.
+export type Track = { name: string; bpm: number; danceStart: number; rounds: number; buffer?: AudioBuffer; video?: Video };
 
 // ---- built-in music ---------------------------------------------------------
 const BUILT_IN_BPM = 80;
@@ -97,14 +99,57 @@ export async function builtInTrack(rounds = 2): Promise<Track> {
   return { name: "기본 음악", buffer: await ctx.startRendering(), bpm: BUILT_IN_BPM, danceStart: LEAD_BEATS * beat, rounds };
 }
 
-// ---- a song file chosen by the teacher --------------------------------------
-export type Song = { name: string; key: string; buffer: AudioBuffer; bpm: number; firstBeat: number; skipBeats: number };
+// ---- a song chosen by the teacher: a file or a YouTube video ------------------
+export type Song = {
+  name: string; key: string; bpm: number; firstBeat: number; skipBeats: number;
+  /** Length in seconds, 0 when unknown. */
+  duration: number;
+  /** False until the beat has been found or tapped in. */
+  tuned: boolean;
+  buffer?: AudioBuffer; video?: Video;
+};
 
 export function songTrack(song: Song): Track {
   const beat = 60 / song.bpm;
   const danceStart = song.firstBeat + song.skipBeats * beat;
-  const rounds = Math.max(1, Math.min(6, Math.floor((song.buffer.duration - danceStart) / (ROUND_BEATS * beat))));
-  return { name: song.name, buffer: song.buffer, bpm: song.bpm, danceStart, rounds };
+  const fits = song.duration ? Math.floor((song.duration - danceStart) / (ROUND_BEATS * beat)) : 2;
+  return { name: song.name, buffer: song.buffer, video: song.video, bpm: song.bpm, danceStart,
+    rounds: Math.max(1, Math.min(6, fits)) };
+}
+
+type Saved = { bpm: number; firstBeat: number; skipBeats: number };
+function savedSettings(key: string): Saved | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (saved && saved.bpm >= 40 && saved.bpm <= 200) {
+      return { bpm: saved.bpm, firstBeat: saved.firstBeat || 0, skipBeats: saved.skipBeats ?? LEAD_BEATS };
+    }
+  } catch { /* Start over. */ }
+  return null;
+}
+
+// A video's beat cannot be read from the page, so it starts untuned unless it was set before.
+export function videoSong(video: Video): Song {
+  const key = `line-dance-song:yt:${video.id}`, saved = savedSettings(key);
+  return { name: video.title, key, video, duration: video.duration, tuned: !!saved,
+    ...(saved ?? { bpm: 100, firstBeat: 0, skipBeats: LEAD_BEATS }) };
+}
+
+// Beat settings from taps on the beat, given as song times in seconds. Needs four taps or more.
+export function tapTempo(taps: number[]): { bpm: number; firstBeat: number } | null {
+  if (taps.length < 4) return null;
+  const gaps = taps.slice(1).map((t, i) => t - taps[i]).sort((a, b) => a - b);
+  const typical = gaps[Math.floor(gaps.length / 2)];
+  // A missed beat counts as two: number every tap on the grid, then fit a line through them.
+  const index = taps.map(t => Math.round((t - taps[0]) / typical));
+  const n = taps.length, meanI = index.reduce((a, b) => a + b, 0) / n, meanT = taps.reduce((a, b) => a + b, 0) / n;
+  const slope = index.reduce((sum, i, k) => sum + (i - meanI) * (taps[k] - meanT), 0) /
+    index.reduce((sum, i) => sum + (i - meanI) ** 2, 0);
+  if (!(slope > 0.3 && slope < 1.5)) return null;
+  // Recorded music is almost always a whole number of beats per minute.
+  const bpm = Math.round(60 / slope), beat = 60 / bpm;
+  const firstBeat = (((meanT - meanI * beat) % beat) + beat) % beat;
+  return { bpm, firstBeat };
 }
 
 // Only the beat settings are remembered, per file. The audio itself is never stored.
@@ -118,54 +163,49 @@ export async function loadSong(file: File, ctx: AudioContext): Promise<Song> {
   const buffer = await ctx.decodeAudioData(await file.arrayBuffer());
   const key = `line-dance-song:${file.name}:${file.size}`;
   const name = file.name.replace(/\.[^.]+$/, "");
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
-    if (saved && saved.bpm >= 40 && saved.bpm <= 200) {
-      return { name, key, buffer, bpm: saved.bpm, firstBeat: saved.firstBeat || 0, skipBeats: saved.skipBeats ?? LEAD_BEATS };
-    }
-  } catch { /* Detect again. */ }
+  const base = { name, key, buffer, duration: buffer.duration, tuned: true };
+  const saved = savedSettings(key);
+  if (saved) return { ...base, ...saved };
   const mono = new Float32Array(buffer.length);
   for (let c = 0; c < buffer.numberOfChannels; c++) {
     const channel = buffer.getChannelData(c);
     for (let i = 0; i < mono.length; i++) mono[i] += channel[i] / buffer.numberOfChannels;
   }
-  return { name, key, buffer, ...detectBeats(mono, buffer.sampleRate), skipBeats: LEAD_BEATS };
+  return { ...base, ...detectBeats(mono, buffer.sampleRate), skipBeats: LEAD_BEATS };
 }
 
 // ---- playback ---------------------------------------------------------------
 export type Playback = {
-  /** performance.now() time at which dance beat 0 is heard. */
-  beat0: number;
+  /** performance.now() time at which dance beat 0 is heard. A video's can move: it may buffer. */
+  readonly beat0: number;
+  /** Where the song is at performance.now() time `now`, in seconds. */
+  mediaTime(now: number): number;
+  /** A video that the browser will not start without a tap on its player. */
+  blocked(): boolean;
   /** Stops at once, or fades out over `fade` seconds. */
   stop(fade?: number): void;
 };
 
-// Starts LEAD_BEATS before the dance so the count-in is always the same length.
-// With clicks, every dance beat ticks: used to check a song's beat settings by ear.
-export function play(ctx: AudioContext, track: () => Track, clicks = false): Playback {
-  const first = track(), lead = LEAD_BEATS * 60 / first.bpm;
-  const when = ctx.currentTime + 0.15;
-  const from = Math.max(0, first.danceStart - lead);
-  const delay = Math.max(0, lead - first.danceStart);
-  const source = ctx.createBufferSource();
-  const volume = ctx.createGain();
-  source.buffer = first.buffer;
-  source.connect(volume).connect(ctx.destination);
-  source.start(when + delay, from);
-
+// The context time at which a sound must be scheduled to be heard at performance time `at`.
+function contextTime(ctx: AudioContext, at: number) {
   const stamp = ctx.getOutputTimestamp?.();
-  const heardAt = stamp?.performanceTime && stamp.contextTime
-    ? stamp.performanceTime + (when - stamp.contextTime) * 1000
-    : performance.now() + (when - ctx.currentTime + (ctx.outputLatency || ctx.baseLatency || 0)) * 1000;
+  return stamp?.performanceTime && stamp.contextTime
+    ? stamp.contextTime + (at - stamp.performanceTime) / 1000
+    : ctx.currentTime + (at - performance.now()) / 1000 - (ctx.outputLatency || ctx.baseLatency || 0);
+}
 
-  let timer = 0, nextClick = -LEAD_BEATS;
-  if (clicks) timer = window.setInterval(() => {
-    const now = track(), beat = 60 / now.bpm;
-    // Buffer time of dance beat k is danceStart + k * beat; the buffer's `from` plays at when + delay.
-    const beatAt = (k: number) => when + delay + now.danceStart + k * beat - from;
-    while (beatAt(nextClick) < ctx.currentTime + 0.3) {
-      const at = beatAt(nextClick), accent = ((nextClick % 8) + 8) % 8 === 0;
-      nextClick++;
+// Ticks on every dance beat while `on()` holds; `beatAt(k)` is the context time of beat k.
+function clicker(ctx: AudioContext, on: () => boolean, beatAt: (k: number) => number) {
+  let next = -LEAD_BEATS;
+  const timer = window.setInterval(() => {
+    if (!on()) return;
+    const beat = beatAt(1) - beatAt(0);
+    // Follow the grid when it moves: a seek, or the settings being changed while listening.
+    const current = Math.ceil((ctx.currentTime - beatAt(0)) / beat);
+    if (next < current || next > current + 2) next = current;
+    while (beatAt(next) < ctx.currentTime + 0.3) {
+      const at = beatAt(next), accent = ((next % 8) + 8) % 8 === 0;
+      next++;
       if (at < ctx.currentTime) continue;
       const osc = ctx.createOscillator(), gain = ctx.createGain();
       osc.frequency.value = accent ? 1560 : 1040;
@@ -176,11 +216,48 @@ export function play(ctx: AudioContext, track: () => Track, clicks = false): Pla
       osc.stop(at + 0.07);
     }
   }, 60);
+  return () => clearInterval(timer);
+}
+
+// Starts LEAD_BEATS before the dance so the count-in is always the same length.
+// With clicks, every dance beat ticks: used to check a song's beat settings by ear.
+export function play(ctx: AudioContext, track: () => Track, clicks: () => boolean = () => false): Playback {
+  const first = track(), lead = LEAD_BEATS * 60 / first.bpm;
+  const from = Math.max(0, first.danceStart - lead);
+  const video = first.video;
+  if (video) {
+    video.playFrom(from);
+    const beat0 = (now: number) => now - (video.mediaTime(now) - track().danceStart) * 1000;
+    const stopClicks = clicker(ctx, () => clicks() && video.playing(), k => contextTime(ctx, beat0(performance.now()) + k * 60000 / track().bpm));
+    return {
+      get beat0() { return beat0(performance.now()); },
+      mediaTime: now => video.mediaTime(now),
+      blocked: () => video.blocked(),
+      stop(fade = 0) { stopClicks(); video.pause(fade); },
+    };
+  }
+
+  const when = ctx.currentTime + 0.15;
+  const delay = Math.max(0, lead - first.danceStart);
+  const source = ctx.createBufferSource();
+  const volume = ctx.createGain();
+  source.buffer = first.buffer!;
+  source.connect(volume).connect(ctx.destination);
+  source.start(when + delay, from);
+
+  const stamp = ctx.getOutputTimestamp?.();
+  const heardAt = stamp?.performanceTime && stamp.contextTime
+    ? stamp.performanceTime + (when - stamp.contextTime) * 1000
+    : performance.now() + (when - ctx.currentTime + (ctx.outputLatency || ctx.baseLatency || 0)) * 1000;
+  // Song time of dance beat k is danceStart + k * beat; the song's `from` plays at when + delay.
+  const stopClicks = clicker(ctx, clicks, k => when + delay + track().danceStart + k * 60 / track().bpm - from);
 
   return {
     beat0: heardAt + (delay + first.danceStart - from) * 1000,
+    mediaTime: now => from - delay + (now - heardAt) / 1000,
+    blocked: () => false,
     stop(fade = 0) {
-      clearInterval(timer);
+      stopClicks();
       if (fade > 0) volume.gain.setTargetAtTime(0, ctx.currentTime, fade / 4);
       try { source.stop(ctx.currentTime + fade); } catch { /* Already ended. */ }
     },

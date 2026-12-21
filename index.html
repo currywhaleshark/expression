@@ -35,13 +35,19 @@
       <div id="laneSteps" class="laneSteps"></div>
       <div class="hud"><span id="round"></span><b id="score">0</b><span id="combo"></span></div>
     </div>
+    <div id="streak" class="streak" hidden><span id="streakLabel">도장까지</span><i></i><i></i><i></i></div>
     <p id="verdict" class="verdict" aria-live="polite"></p>
+    <div id="stampPop" class="stampPop" hidden><b>참 잘했어요</b><span id="stampName"></span></div>
     <p id="countdown" class="countdown" hidden></p>
     <section id="musicPanel" class="panel music" hidden>
       <div class="row">
         <button id="useBuiltIn" type="button" aria-pressed="true">기본 음악</button>
         <label class="fileButton">내 음악 파일 고르기<input id="songFile" type="file" accept="audio/*" hidden></label>
       </div>
+      <form id="videoForm" class="row" novalidate>
+        <input id="videoLink" type="url" inputmode="url" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크" autocomplete="off">
+        <button type="submit">불러오기</button>
+      </form>
       <p id="songStatus" class="hint">기본 음악은 80 BPM으로 안무를 두 번 반복해요.</p>
       <div id="songSettings" hidden>
         <div class="row"><span class="name">빠르기</span>
@@ -54,10 +60,12 @@
         <div class="row"><span class="name">춤 시작</span>
           <button id="startEarlier" type="button">−8박</button><output id="startValue"></output>
           <button id="startLater" type="button">+8박</button></div>
-        <div class="row"><button id="songPreview" type="button" aria-pressed="false">박 소리와 함께 들어 보기</button></div>
-        <p class="hint">박 소리가 음악의 박과 겹쳐 들리면 맞은 거예요. 높은 소리는 동작이 바뀌는 박이에요.</p>
+        <div class="row"><button id="songPreview" type="button" aria-pressed="false">박 소리와 함께 들어 보기</button>
+          <button id="tapBeat" type="button">박에 맞춰 두드리기</button><span id="tapHint" class="hint"></span></div>
+        <p class="hint">박 소리가 음악의 박과 겹쳐 들리면 맞은 거예요. 안 맞으면 들으면서 박에 맞춰 두드리기를 8번 넘게 눌러요. 높은 소리는 동작이 바뀌는 박이에요.</p>
       </div>
     </section>
+    <div id="videoBox" class="videoBox" hidden></div>
     <section id="result" class="panel result" hidden>
       <p id="stars" class="stars"></p>
       <p id="resultScore" class="resultScore"></p>

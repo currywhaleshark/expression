@@ -2,7 +2,8 @@ import type { DanceCount } from "./dance-motion";
 import { StartingPose, motionObservation, observe, type Baseline } from "./dance-recognition";
 import type { LessonId } from "./demo";
 import { PHRASES_PER_ROUND, createGame, routineSteps, type Game, type Judged } from "./game";
-import { builtInTrack, loadSong, play, saveSong, songTrack, type Playback, type Song, type Track } from "./music";
+import { builtInTrack, loadSong, play, saveSong, songTrack, tapTempo, videoSong, type Playback, type Song, type Track } from "./music";
+import { VideoError, openVideo, videoId } from "./youtube";
 import type { TrackFrame } from "./tracker";
 
 type Deps = {
@@ -54,6 +55,13 @@ export function createPlayMode(deps: Deps) {
     stopPreview();
     panel.hidden = true;
     musicButton.setAttribute("aria-expanded", "false");
+    // A video's beat has to be tapped in first: without it the steps would not fit the music.
+    if (useSong && song && !song.tuned) {
+      panel.hidden = false;
+      musicButton.setAttribute("aria-expanded", "true");
+      status.textContent = "먼저 아래에서 박자를 맞춰 주세요.";
+      return;
+    }
     const mine = ++attempt;
     setState("preparing");
     note = "음악과 카메라를 준비하고 있어요.";
@@ -75,7 +83,7 @@ export function createPlayMode(deps: Deps) {
 
   function begin(baseline: Baseline | null) {
     playback = play(audio(), () => track!);
-    game = createGame(track!.bpm, track!.rounds, playback.beat0, baseline);
+    game = createGame(track!.bpm, track!.rounds, playback, baseline);
     note = baseline ? null : "카메라 없이 따라 하기만 해요. 판정은 하지 않아요.";
     shownRound = shownPhrase = -1;
     score.textContent = "0";
@@ -161,19 +169,31 @@ export function createPlayMode(deps: Deps) {
 
   // ---- music panel ----------------------------------------------------------
   const settings = $("songSettings"), status = $("songStatus"), previewButton = $<HTMLButtonElement>("songPreview");
-  let preview: Playback | null = null;
+  const videoBox = $("videoBox"), link = $<HTMLInputElement>("videoLink"), tapButton = $<HTMLButtonElement>("tapBeat");
+  let preview: Playback | null = null, taps: number[] = [], loading = 0;
+  try { link.value = localStorage.getItem("line-dance-youtube") ?? ""; } catch { /* No saved link. */ }
 
   function stopPreview() {
     preview?.stop();
     preview = null;
+    taps = [];
     previewButton.setAttribute("aria-pressed", "false");
   }
   function refreshMusic() {
     const mine = useSong && song;
     $("useBuiltIn").setAttribute("aria-pressed", String(!mine));
     settings.hidden = !mine;
+    // YouTube asks that its player stays on screen while it plays.
+    videoBox.hidden = !(mine && song!.video);
     musicButton.textContent = `음악: ${mine ? song!.name.slice(0, 14) : "기본 음악"}`;
     if (!mine) { status.textContent = "기본 음악은 80 BPM으로 안무를 두 번 반복해요."; return; }
+    $("tapHint").textContent = taps.length ? `${taps.length}번 두드렸어요` : "";
+    if (!song!.tuned) {
+      status.textContent = `${song!.name} · 들어 보기를 누르고, 음악의 박에 맞춰 두드리기 버튼을 8번 넘게 눌러 주세요.`;
+      $("bpmValue").textContent = "?";
+      $("beatValue").textContent = $("startValue").textContent = "";
+      return;
+    }
     const chosen = songTrack(song!), seconds = Math.round(chosen.danceStart);
     status.textContent = `${song!.name} · 안무 ${chosen.rounds}번`;
     $("bpmValue").textContent = `${song!.bpm.toFixed(1)} BPM`;
@@ -183,6 +203,7 @@ export function createPlayMode(deps: Deps) {
   function adjust(change: (song: Song) => void) {
     if (!song) return;
     change(song);
+    song.tuned = true;
     song.bpm = Math.min(200, Math.max(40, Math.round(song.bpm * 10) / 10));
     song.firstBeat = Math.max(0, song.firstBeat);
     song.skipBeats = Math.max(0, song.skipBeats);
@@ -195,6 +216,52 @@ export function createPlayMode(deps: Deps) {
     if (panel.hidden) stopPreview();
   };
   $("useBuiltIn").onclick = () => { useSong = false; stopPreview(); refreshMusic(); };
+  function setSong(next: Song) {
+    if (song?.video && song.video !== next.video) song.video.destroy();
+    song = next;
+    useSong = true;
+    refreshMusic();
+  }
+  $<HTMLFormElement>("videoForm").onsubmit = async event => {
+    event.preventDefault();
+    const id = videoId(link.value), mine = ++loading;
+    stopPreview();
+    if (!id) { status.textContent = "유튜브 영상 주소가 아니에요. 주소를 다시 확인해 주세요."; return; }
+    status.textContent = "유튜브 영상을 불러오고 있어요.";
+    if (song?.video) { song.video.destroy(); song = null; useSong = false; refreshMusic(); status.textContent = "유튜브 영상을 불러오고 있어요."; }
+    videoBox.hidden = false;
+    const failed = (error: unknown) => {
+      console.error(error);
+      if (song?.video) { song.video.destroy(); song = null; }
+      useSong = false;
+      if (state !== "idle" && state !== "result") stop();
+      stopPreview();
+      refreshMusic();
+      status.textContent = error instanceof VideoError && error.embeddingOff
+        ? "이 영상은 올린 사람이 다른 사이트에서 재생하지 못하게 막아 두었어요. 다른 영상을 골라 주세요."
+        : "영상을 불러오지 못했어요. 주소와 인터넷 연결을 확인해 주세요.";
+    };
+    try {
+      const video = await openVideo(videoBox, id, failed);
+      if (mine !== loading) return video.destroy();
+      setSong(videoSong(video));
+      try { localStorage.setItem("line-dance-youtube", link.value.trim()); } catch { /* Not remembered. */ }
+    } catch (error) {
+      if (mine === loading) failed(error);
+    }
+  };
+  // Tap along while listening: the taps set the tempo and where the beat falls.
+  tapButton.onpointerdown = event => {
+    if (!song) return;
+    if (!preview) { $("tapHint").textContent = "먼저 들어 보기를 눌러 주세요"; return; }
+    const at = preview.mediaTime(event.timeStamp);
+    if (taps.length && (at - taps[taps.length - 1] > 2.5 || at < taps[taps.length - 1])) taps = [];
+    taps.push(at);
+    if (taps.length > 32) taps.shift();
+    const found = tapTempo(taps);
+    if (found) adjust(s => { s.bpm = found.bpm; s.firstBeat = found.firstBeat; });
+    else refreshMusic();
+  };
   $<HTMLInputElement>("songFile").onchange = async event => {
     const input = event.target as HTMLInputElement, file = input.files?.[0];
     input.value = "";
@@ -202,9 +269,7 @@ export function createPlayMode(deps: Deps) {
     stopPreview();
     status.textContent = "음악을 읽고 박자를 찾고 있어요.";
     try {
-      song = await loadSong(file, audio());
-      useSong = true;
-      refreshMusic();
+      setSong(await loadSong(file, audio()));
     } catch (error) {
       console.error(error);
       status.textContent = "이 파일은 읽을 수 없어요. mp3나 m4a 파일로 다시 골라 주세요.";
@@ -221,7 +286,7 @@ export function createPlayMode(deps: Deps) {
   previewButton.onclick = () => {
     if (preview) return stopPreview();
     if (!song) return;
-    preview = play(audio(), () => songTrack(song!), true);
+    preview = play(audio(), () => songTrack(song!), () => !!song?.tuned);
     previewButton.setAttribute("aria-pressed", "true");
   };
 
@@ -239,11 +304,15 @@ export function createPlayMode(deps: Deps) {
       stop();
       stopPreview();
       panel.hidden = true;
+      videoBox.hidden = true;
       musicButton.setAttribute("aria-expanded", "false");
     },
+    /** Entering play mode: the chosen video's player comes back on screen. */
+    enter: refreshMusic,
     /** Text for the message box, or undefined to leave it to the camera status. */
     message: (): string | null | undefined =>
-      state === "preparing" || state === "baseline" || (state === "running" && note) ? note : undefined,
+      state === "running" && playback?.blocked() ? "왼쪽 유튜브 화면의 재생 버튼을 눌러 주세요."
+        : state === "preparing" || state === "baseline" || (state === "running" && note) ? note : undefined,
     /** Getting ready: the demo stands still in the starting pose. */
     waiting: () => state === "preparing" || state === "baseline",
     /** The routine and beat position while a game is on. */
