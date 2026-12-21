@@ -32,7 +32,7 @@ export const stepActions = {
   toeSide: "옆으로 발끝 찍기", lift: "뒷발에 체중을 싣고 무릎 들기",
   turnRight: "들고 뒷발 축으로 오른쪽 ¼회전", lower: "발 내려놓기",
   turnLeft: "들고 뒷발 축으로 왼쪽 ¼회전", diagonalBack: "뒤 대각선으로 딛기",
-  crossBackTravel: "뒤로 이동하며 반대 발 뒤로 교차", toeSideBack: "옆으로 발끝 찍기",
+  crossBackTravel: "뒤로 가며 반대 발 뒤로 교차", toeSideBack: "옆으로 발끝 찍기",
 } as const;
 type Footstep = readonly [foot: keyof typeof footNames, action: keyof typeof stepActions];
 const danceMoves = [

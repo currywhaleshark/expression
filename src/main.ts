@@ -1,4 +1,5 @@
 import "./style.css";
+import { createCharacterPicker } from "./characters";
 import { footNames, stepActions } from "./choreography";
 import { compileDance, sampleDance, type DanceCount } from "./dance-motion";
 import { demoJoints, lessons, type LessonId } from "./demo";
@@ -25,7 +26,7 @@ const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as 
 const stage = createStage($("stage"));
 const video = $<HTMLVideoElement>("video");
 const preview = $<HTMLCanvasElement>("preview");
-const message = $("message"), stats = $("stats"), dots = $("dots");
+const message = $("message"), stats = $("stats"), dots = $("dots"), videoBox = $("videoBox");
 const cueFoot = $("cueFoot"), cueAction = $("cueAction");
 const buttons = {
   speed: $<HTMLButtonElement>("speed"), sound: $<HTMLButtonElement>("sound"),
@@ -289,6 +290,8 @@ function loop(now: number) {
   const looped = (beats: number) => (beats < 0 ? 0 : beats % total);
   const position = game ? Math.min(total, Math.max(0, game.position)) : waiting ? 0 : looped(beatsNow(now));
   demoJoints(sampleDance(list, position), demoPose);
+  // The YouTube player has to stay on screen, so the demo steps aside instead of hiding behind it.
+  stage.setDemoInset(videoBox.hidden ? 0 : videoBox.offsetLeft + videoBox.offsetWidth);
   stage.drawDemo(demoPose);
   if (fake) {
     const behind = game ? Math.min(total, Math.max(0, game.position - fakeShift))
@@ -343,6 +346,12 @@ function loop(now: number) {
 stage.setMirror(true);
 setMode("practice");
 nextFrame(loop);
+
+createCharacterPicker({
+  apply: make => stage.setMyBody(make),
+  pose: () => demoJoints(sampleDance(counts, 0), emptyJoints()),
+  requested: params.get("character"),
+});
 
 // Exposed for automated checks.
 Object.assign(window, { __dance: { get frame() { return latest; }, landmarks: L, demoPose, myPose,

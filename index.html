@@ -19,6 +19,7 @@
       <button id="start" type="button" class="primary" hidden>시작</button>
       <button id="speed" type="button" aria-pressed="false">0.5배속</button>
       <button id="sound" type="button" aria-pressed="false">박 소리</button>
+      <button id="character" type="button" aria-expanded="false">캐릭터</button>
       <button id="mirror" type="button" aria-pressed="true">거울 보기</button>
       <button id="recenter" type="button" disabled>가운데 다시 맞추기</button>
       <button id="camera" type="button">카메라 켜기</button>
@@ -28,8 +29,8 @@
     <div class="label demo">시범</div>
     <div class="label me">나</div>
     <div class="cue" aria-live="polite">
-      <div id="dots" class="dots"></div>
-      <p><b id="cueFoot"></b> <span id="cueAction"></span></p>
+      <div class="cueTop"><b id="cueFoot"></b><div id="dots" class="dots"></div></div>
+      <p id="cueAction"></p>
     </div>
     <div id="lane" class="lane" hidden>
       <div id="laneSteps" class="laneSteps"></div>
@@ -64,6 +65,11 @@
           <button id="tapBeat" type="button">박에 맞춰 두드리기</button><span id="tapHint" class="hint"></span></div>
         <p class="hint">박 소리가 음악의 박과 겹쳐 들리면 맞은 거예요. 안 맞으면 들으면서 박에 맞춰 두드리기를 8번 넘게 눌러요. 높은 소리는 동작이 바뀌는 박이에요.</p>
       </div>
+    </section>
+    <section id="characterPanel" class="panel characters" hidden>
+      <div class="row head"><b>내 캐릭터 고르기</b><button id="characterClose" type="button">닫기</button></div>
+      <div id="characterCards" class="cards"></div>
+      <p id="characterStatus" class="hint" aria-live="polite"></p>
     </section>
     <div id="videoBox" class="videoBox" hidden></div>
     <section id="result" class="panel result" hidden>

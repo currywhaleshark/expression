@@ -3,6 +3,7 @@ import { StartingPose, motionObservation, observe, type Baseline, type Observati
 import { lessons, type LessonId } from "./demo";
 import { gradeOf } from "./game";
 import type { TrackFrame } from "./tracker";
+import { popVerdict } from "./verdict";
 
 export const COUNT_IN = 4;
 const STREAK = 3, PHRASE_BEATS = 4, KEY = "line-dance-stamps";
@@ -16,7 +17,7 @@ type Deps = {
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
 const verdictText: Partial<Record<PhraseResult["verdict"], string>> = {
   "정박": "퍼펙트!", "한 박 늦음": "좋아요! 조금 늦었어요", "박자 다시 확인": "좋아요! 박자를 맞춰요",
-  "반대 방향": "방향이 반대예요", "동작 다시 확인": "시범을 다시 봐요", "순서 다시 확인": "시범을 다시 봐요",
+  "반대 방향": "아쉬워요! 방향이 반대예요", "동작 다시 확인": "아쉬워요! 시범을 다시 봐요", "순서 다시 확인": "아쉬워요! 시범을 다시 봐요",
 };
 // Passing a phrase means the right step in the right direction; the beat may be a little off.
 const passes = (verdict: PhraseResult["verdict"]) =>
@@ -72,12 +73,6 @@ export function createPractice(deps: Deps) {
     render();
   };
 
-  function pop(text: string, grade: string) {
-    verdict.textContent = text;
-    verdict.className = `verdict ${grade}`;
-    void verdict.offsetWidth; // restart the animation
-    verdict.classList.add("pop");
-  }
   function award(now: number) {
     const lesson = lessons.find(l => l.id === lessonId)!;
     stamps.add(lessonId);
@@ -110,7 +105,7 @@ export function createPractice(deps: Deps) {
     log.push({ lesson: lessonId, phrase: index, verdict: result, streak });
     if (log.length > 60) log.shift();
     // Standing and watching is fine: only a danced phrase gets a verdict on screen.
-    if (!earned && verdictText[result]) pop(verdictText[result]!, gradeOf(result));
+    if (!earned && verdictText[result]) popVerdict(verdict, verdictText[result]!, gradeOf(result));
     render();
   }
 

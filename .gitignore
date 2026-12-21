@@ -1,2 +1,4 @@
 node_modules/
 dist/
+# Mixamo characters may not be redistributed as files (Adobe terms): keep them on this computer only.
+public/characters/ybot.fbx

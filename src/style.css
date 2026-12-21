@@ -1,31 +1,36 @@
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
+/* Dancers stand two or three metres from the pad so the camera sees their feet:
+   everything they read while dancing is sized for that distance. */
+html { margin: 0; height: 100%; font-size: clamp(16px, 1.5vw, 20px); }
 body {
-  display: flex; flex-direction: column; overflow: hidden;
+  margin: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden;
   font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   background: #e9f0ef; color: #1f2d2b;
+  /* Korean breaks between words, not inside them. */
+  word-break: keep-all; overflow-wrap: anywhere;
 }
 button { font: inherit; }
 [hidden] { display: none !important; }
 
 .bar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
-  padding: 10px 16px; background: #fff; border-bottom: 1px solid #cfdcd9;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  padding: 8px 14px; background: #fff; border-bottom: 1px solid #cfdcd9;
 }
-.bar h1 { margin: 0; font-size: 1.15rem; white-space: nowrap; }
+/* The page title stays for screen readers; on screen the room goes to the buttons. */
+.bar h1 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #lessons, .controls { display: flex; flex-wrap: wrap; gap: 6px; }
 .controls { margin-left: auto; }
 .bar button {
-  min-height: 44px; padding: 0 14px; border-radius: 10px;
-  border: 1px solid #b9cbc7; background: #f6faf9; color: inherit; cursor: pointer;
+  min-height: 3rem; padding: 0 1rem; border-radius: 12px; font-size: 1.05rem; font-weight: 600;
+  border: 2px solid #b9cbc7; background: #f6faf9; color: inherit; cursor: pointer;
 }
 .bar button[aria-pressed="true"] { background: #167d79; border-color: #167d79; color: #fff; }
-.bar button.primary { background: #d9822b; border-color: #d9822b; color: #fff; font-weight: 700; }
+.bar button.primary { background: #d9822b; border-color: #d9822b; color: #fff; font-weight: 800; }
 .bar button:disabled { opacity: 0.45; cursor: default; }
 .modes { display: flex; }
-.modes button { border-radius: 0; font-weight: 700; }
-.modes button:first-child { border-radius: 10px 0 0 10px; }
-.modes button:last-child { border-radius: 0 10px 10px 0; border-left: 0; }
+.modes button { border-radius: 0; font-weight: 800; }
+.modes button:first-child { border-radius: 12px 0 0 12px; }
+.modes button:last-child { border-radius: 0 12px 12px 0; border-left: 0; }
 
 #stage { position: relative; flex: 1; min-height: 0; }
 #stage canvas:not(.preview) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -35,34 +40,43 @@ button { font: inherit; }
   background: #fff; opacity: 0.8; pointer-events: none;
 }
 
+/* --lane is the height the play-mode lane takes at the top of the stage, 0 when it is not shown. */
 .label {
-  position: absolute; top: 12px; padding: 4px 14px; border-radius: 999px;
-  font-weight: 800; font-size: 1.1rem; color: #fff; pointer-events: none;
+  position: absolute; top: calc(12px + var(--lane, 0px)); padding: 0.2em 0.8em; border-radius: 999px;
+  font-weight: 800; font-size: clamp(1.1rem, 2.2vw, 1.8rem); line-height: 1.4; color: #fff; pointer-events: none;
 }
 .label.demo { left: 14px; background: #167d79; }
 .label.me { left: calc(50% + 14px); background: #d9822b; }
 
+/* Which foot, which count, and what the foot does: under the demo's feet. */
 .cue {
-  position: absolute; left: 0; width: 50%; bottom: 14px; text-align: center; pointer-events: none;
+  position: absolute; left: 0; width: 50%; bottom: 10px; padding: 0 10px; pointer-events: none;
+  display: grid; justify-items: center; gap: 6px;
 }
-.cue p {
-  display: inline-block; margin: 8px 0 0; padding: 8px 18px; border-radius: 14px;
-  background: rgba(255, 255, 255, 0.92); font-size: clamp(1rem, 2.6vw, 1.6rem);
+.cueTop { display: flex; align-items: center; justify-content: center; gap: clamp(8px, 1.4vw, 18px); }
+#cueFoot {
+  padding: 0.05em 0.5em; border-radius: 12px; background: #fff; white-space: nowrap;
+  font-size: clamp(1.3rem, min(3.2vw, 5.8vh), 2.6rem); font-weight: 900; line-height: 1.25;
 }
-#cueFoot.right { color: #d45130; }
-#cueFoot.left { color: #245fa4; }
-.dots { display: flex; justify-content: center; gap: 8px; }
+#cueFoot.right { color: #fff; background: #d45130; }
+#cueFoot.left { color: #fff; background: #245fa4; }
+#cueAction {
+  margin: 0; padding: 0.15em 0.6em; border-radius: 14px; background: rgba(255, 255, 255, 0.94);
+  font-size: clamp(1.25rem, min(3.1vw, 5.6vh), 2.5rem); font-weight: 700; line-height: 1.3; text-align: center; text-wrap: balance;
+}
+.dots { display: flex; justify-content: center; gap: clamp(3px, 0.5vw, 7px); }
 .dots span {
-  width: 18px; height: 18px; border-radius: 50%; background: rgba(255, 255, 255, 0.85);
-  border: 2px solid #9db8b3; display: grid; place-items: center; font-size: 0.7rem; color: #5b7470;
+  width: clamp(20px, 2.5vw, 32px); height: clamp(20px, 2.5vw, 32px); border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9); border: 2px solid #9db8b3; display: grid; place-items: center;
+  font-size: clamp(0.75rem, 1.5vw, 1.2rem); font-weight: 700; color: #5b7470;
 }
-.dots span.now { background: #167d79; border-color: #167d79; color: #fff; transform: scale(1.25); }
-.dots span.gap { margin-left: 10px; }
+.dots span.now { background: #167d79; border-color: #167d79; color: #fff; transform: scale(1.3); }
+.dots span.gap { margin-left: clamp(6px, 1vw, 14px); }
 
 .message {
-  position: absolute; left: calc(50% + 14px); right: 14px; top: 62px; margin: 0;
-  padding: 10px 14px; border-radius: 12px; background: rgba(31, 45, 43, 0.82); color: #fff;
-  font-size: clamp(0.95rem, 2vw, 1.2rem); pointer-events: none;
+  position: absolute; left: calc(50% + 14px); right: 14px; top: calc(clamp(56px, 6.2vw, 76px) + var(--lane, 0px)); margin: 0;
+  padding: 0.5em 0.7em; border-radius: 14px; background: rgba(31, 45, 43, 0.86); color: #fff;
+  font-size: clamp(1.1rem, 2.5vw, 2rem); font-weight: 600; line-height: 1.35; pointer-events: none; text-wrap: balance;
 }
 .message[hidden] { display: none; }
 
@@ -70,34 +84,38 @@ button { font: inherit; }
   position: absolute; right: 12px; bottom: 12px; width: min(22vw, 220px); height: auto;
   border-radius: 10px; border: 2px solid #fff; background: #000;
 }
+/* Camera and pose-model speed, for checking a pad: small, out of the dancers' way. */
 .stats {
-  position: absolute; right: 12px; top: 12px; margin: 0; padding: 4px 8px; border-radius: 8px;
+  position: absolute; left: calc(50% + 12px); bottom: 12px; margin: 0; padding: 4px 8px; border-radius: 8px;
   background: rgba(255, 255, 255, 0.8); font: 12px/1.4 ui-monospace, Consolas, monospace; white-space: pre;
 }
 .stats:empty { display: none; }
 
 /* ---- practice stamps ---- */
 .bar button.stamped::after {
-  content: "✓"; display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; margin-left: 6px;
-  border-radius: 50%; border: 2px solid #d43d2f; color: #d43d2f; background: #fff; font-size: 0.8em; font-weight: 900;
+  content: "✓"; display: inline-grid; place-items: center; width: 1.3em; height: 1.3em; margin-left: 6px;
+  border-radius: 50%; border: 2px solid #d43d2f; color: #d43d2f; background: #fff; font-size: 0.85em; font-weight: 900;
   transform: rotate(-12deg);
 }
-.bar button.quiet { border-color: transparent; background: none; color: #5b7470; text-decoration: underline; }
+.bar button.quiet { border-color: transparent; background: none; color: #5b7470; text-decoration: underline; font-weight: 400; }
 .streak {
-  position: absolute; left: calc(50% + 68px); top: 13px; display: flex; align-items: center; gap: 6px;
-  padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.9); font-weight: 700; pointer-events: none;
+  position: absolute; left: calc(50% + 14px + clamp(3.6rem, 7vw, 5.6rem)); top: 12px;
+  display: flex; align-items: center; gap: clamp(5px, 0.7vw, 10px);
+  padding: 0.2em 0.8em; border-radius: 999px; background: rgba(255, 255, 255, 0.94);
+  font-size: clamp(1.1rem, 2.2vw, 1.8rem); line-height: 1.4; font-weight: 800; pointer-events: none;
 }
-.streak i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #d43d2f; }
+.streak i { width: 0.95em; height: 0.95em; border-radius: 50%; border: 3px solid #d43d2f; }
 .streak i.on { background: #d43d2f; }
 .streak.done { color: #d43d2f; }
 .streak.done i { display: none; }
 .stampPop {
-  position: absolute; left: 75%; top: 42%; width: clamp(150px, 26vh, 240px); aspect-ratio: 1; margin: 0;
+  position: absolute; left: 75%; top: 44%; width: clamp(170px, 42vh, 360px); aspect-ratio: 1; margin: 0;
   display: grid; place-content: center; gap: 4px; text-align: center; border-radius: 50%;
-  border: 6px double #d43d2f; color: #d43d2f; background: rgba(255, 255, 255, 0.88);
-  font-size: clamp(0.9rem, 2.6vh, 1.3rem); pointer-events: none; opacity: 0; transform: translate(-50%, -50%) rotate(-12deg);
+  border: 8px double #d43d2f; color: #d43d2f; background: rgba(255, 255, 255, 0.9);
+  font-size: clamp(1rem, 4.2vh, 2rem); font-weight: 700; pointer-events: none; opacity: 0;
+  transform: translate(-50%, -50%) rotate(-12deg);
 }
-.stampPop b { font-size: 1.5em; }
+.stampPop b { font-size: 1.5em; font-weight: 900; }
 .stampPop.show { animation: stamp 4s ease-out forwards; }
 @keyframes stamp {
   0% { opacity: 0; transform: translate(-50%, -50%) rotate(-12deg) scale(2.4); }
@@ -111,21 +129,20 @@ button { font: inherit; }
   @keyframes stampFade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 }
 
-/* ---- play mode ---- */
-body[data-mode="play"] .message { top: 138px; }
-.lane { position: absolute; top: 58px; left: 14px; right: 14px; display: flex; gap: 8px; pointer-events: none; }
+/* ---- play mode: the lane takes the top edge and pushes the labels down ---- */
+.lane { position: absolute; top: 8px; left: 10px; right: 10px; display: flex; gap: 8px; pointer-events: none; }
 .laneSteps { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .laneSteps > div {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 5px 6px 6px;
-  border-radius: 12px; background: rgba(255, 255, 255, 0.92);
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 5px 6px 6px;
+  border-radius: 14px; background: rgba(255, 255, 255, 0.94);
 }
-.laneSteps b { grid-column: 1 / -1; text-align: center; font-size: clamp(0.8rem, 1.7vw, 1.05rem); white-space: nowrap; }
+.laneSteps b { grid-column: 1 / -1; text-align: center; font-size: clamp(0.85rem, 2vw, 1.6rem); line-height: 1.2; white-space: nowrap; }
 .laneSteps span {
-  padding: 3px 0; border-radius: 7px; text-align: center; font-size: clamp(0.7rem, 1.3vw, 0.85rem);
-  background: #e3ecea; color: #4b625e;
+  padding: 0.1em 0; border-radius: 8px; text-align: center; font-size: clamp(0.75rem, 1.55vw, 1.25rem); font-weight: 600; line-height: 1.3;
+  background: #e3ecea; color: #4b625e; white-space: nowrap;
 }
 .laneSteps span.now {
-  outline: 2px solid #167d79; color: #0d4f4c; font-weight: 700;
+  outline: 3px solid #167d79; color: #0d4f4c; font-weight: 800;
   background: linear-gradient(90deg, #b5dfda calc(var(--progress, 0) * 100%), #e3ecea 0);
 }
 .laneSteps span.perfect { background: #2f9e62; color: #fff; }
@@ -133,18 +150,20 @@ body[data-mode="play"] .message { top: 138px; }
 .laneSteps span.miss { background: #cc5a49; color: #fff; }
 .laneSteps span.unseen { background: #aebbb8; color: #fff; }
 .hud {
-  display: grid; align-content: center; min-width: 104px; padding: 4px 12px; border-radius: 12px;
-  background: rgba(31, 45, 43, 0.86); color: #fff; text-align: right;
+  display: grid; align-content: center; min-width: clamp(96px, 12vw, 160px); padding: 4px 12px; border-radius: 14px;
+  background: rgba(31, 45, 43, 0.88); color: #fff; text-align: right;
 }
-.hud b { font-size: 1.35rem; line-height: 1.2; }
-.hud span { font-size: 0.8rem; min-height: 1em; }
-#combo { color: #ffd27a; font-weight: 700; }
+.hud b { font-size: clamp(1.3rem, 2.8vw, 2.3rem); line-height: 1.15; }
+.hud span { font-size: clamp(0.8rem, 1.5vw, 1.2rem); min-height: 1em; }
+#combo { color: #ffd27a; font-weight: 800; }
 
 .verdict {
-  position: absolute; left: 50%; width: 50%; top: 36%; margin: 0; text-align: center; opacity: 0;
-  font-weight: 900; font-size: clamp(1.5rem, 4.6vw, 3.2rem); pointer-events: none;
-  text-shadow: 0 0 6px #fff, 0 0 6px #fff, 0 0 14px #fff;
+  position: absolute; left: 50%; width: 50%; top: 30%; margin: 0; padding: 0 8px; text-align: center; opacity: 0;
+  font-weight: 800; font-size: clamp(1.2rem, 3.2vw, 2.6rem); line-height: 1.2; pointer-events: none;
+  text-shadow: 0 0 6px #fff, 0 0 6px #fff, 0 0 14px #fff, 0 0 22px #fff;
 }
+.verdict b { display: block; font-size: 2em; font-weight: 900; }
+.verdict span { display: block; }
 .verdict.pop { animation: pop 1.5s ease-out forwards; }
 .verdict.perfect { color: #1f8a52; }
 .verdict.good { color: #b97a0d; }
@@ -163,16 +182,15 @@ body[data-mode="play"] .message { top: 138px; }
 }
 .countdown {
   position: absolute; inset: 0; margin: 0; display: grid; place-items: center; pointer-events: none;
-  font-weight: 900; font-size: clamp(4rem, 26vh, 15rem); color: #fff;
+  font-weight: 900; font-size: clamp(4rem, 34vh, 18rem); color: #fff;
   text-shadow: 0 0 0 #167d79, 0 4px 0 #167d79, 0 0 24px rgba(22, 125, 121, 0.7);
   -webkit-text-stroke: 3px #167d79;
 }
-
-.countdown.word { font-size: clamp(2.4rem, 11vh, 6rem); -webkit-text-stroke: 2px #167d79; }
+.countdown.word { font-size: clamp(2.6rem, 14vh, 7rem); -webkit-text-stroke: 2px #167d79; }
 
 /* YouTube requires its player to be visible and at least 200px each way. */
 .videoBox {
-  position: absolute; left: 12px; top: 146px; width: 200px; height: 200px; z-index: 2;
+  position: absolute; left: 12px; top: calc(clamp(56px, 6.2vw, 76px) + var(--lane, 0px)); width: 200px; height: 200px; z-index: 2;
   border-radius: 10px; overflow: hidden; border: 2px solid #fff; background: #000;
 }
 .videoBox iframe { display: block; width: 100%; height: 100%; border: 0; }
@@ -182,32 +200,53 @@ body[data-mode="play"] .message { top: 138px; }
   position: absolute; padding: 14px 18px; border-radius: 16px; background: #fff;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.22);
 }
-.panel.music { top: 12px; right: 12px; width: min(460px, calc(100% - 24px)); }
+.panel.music { top: 12px; right: 12px; width: min(31rem, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; }
 .panel.result {
-  left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 24px));
-  max-height: calc(100% - 24px); overflow: auto; text-align: center;
+  left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(40rem, calc(100% - 24px));
+  max-height: calc(100% - 16px); overflow: auto; text-align: center; padding: 16px 24px;
 }
+.panel.characters { top: 12px; right: 12px; width: min(46rem, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; }
+.characters .head { justify-content: space-between; font-size: 1.2rem; margin-top: 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); gap: 8px; }
+.panel button.card {
+  flex-direction: column; justify-content: flex-start; gap: 4px; padding: 8px 6px 10px; border-width: 3px; font-size: 1.05rem;
+}
+.card .picture {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 5 / 6; border-radius: 8px;
+  background: #e3ecea; color: #8aa39e; font-size: 2rem;
+}
+.card .picture img { width: 100%; height: 100%; object-fit: contain; }
+.panel button.card[aria-pressed="true"] { background: #e4f3f1; border-color: #167d79; color: inherit; }
+.card.busy { opacity: 0.55; }
 .panel p { margin: 6px 0; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 .result .row { justify-content: center; }
 .panel button, .fileButton {
-  display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px;
-  border: 1px solid #b9cbc7; background: #f6faf9; color: inherit; cursor: pointer;
+  display: inline-flex; align-items: center; min-height: 3rem; padding: 0 1rem; border-radius: 12px; font-weight: 600;
+  border: 2px solid #b9cbc7; background: #f6faf9; color: inherit; cursor: pointer;
 }
 .panel button[aria-pressed="true"] { background: #167d79; border-color: #167d79; color: #fff; }
-.panel button.primary { background: #d9822b; border-color: #d9822b; color: #fff; font-weight: 700; }
+.panel button.primary { background: #d9822b; border-color: #d9822b; color: #fff; font-weight: 800; }
 .fileButton:focus-within { outline: 2px solid #167d79; }
 .panel input[type="url"] {
-  flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #b9cbc7; font: inherit;
+  flex: 1; min-width: 0; min-height: 3rem; padding: 0 12px; border-radius: 12px; border: 2px solid #b9cbc7; font: inherit;
 }
-.panel .name { width: 60px; font-weight: 700; }
-.panel output { min-width: 96px; text-align: center; font-weight: 700; }
+.panel .name { width: 3.6rem; font-weight: 700; }
+.panel output { min-width: 6rem; text-align: center; font-weight: 700; }
 .hint { color: #5b7470; font-size: 0.9rem; }
-.stars { font-size: 3.2rem; line-height: 1.1; letter-spacing: 6px; color: #e3a72c; }
-.resultScore { font-size: 2rem; font-weight: 900; }
-#resultSteps { display: grid; gap: 6px; margin: 10px 0; padding: 0; list-style: none; text-align: left; }
-#resultSteps li { display: flex; justify-content: space-between; padding: 6px 12px; border-radius: 8px; background: #f2f6f5; }
-#resultSteps span { font-weight: 700; }
+
+/* The result is read from where the dancers stand. */
+.stars { font-size: clamp(3rem, 13vh, 6.5rem); line-height: 1.05; letter-spacing: 0.08em; color: #e3a72c; }
+.resultScore { font-size: clamp(2rem, 7.5vh, 3.8rem); font-weight: 900; line-height: 1.15; }
+#resultTally { font-size: clamp(1rem, 3vh, 1.5rem); font-weight: 600; }
+#resultSteps {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 10px 0; padding: 0; list-style: none; text-align: left;
+  font-size: clamp(1rem, 3.1vh, 1.5rem);
+}
+#resultSteps li { display: flex; justify-content: space-between; gap: 10px; padding: 0.3em 0.7em; border-radius: 10px; background: #f2f6f5; font-weight: 600; }
+#resultSteps span { font-weight: 800; white-space: nowrap; }
 #resultSteps .perfect { color: #1f8a52; }
 #resultSteps .good { color: #b97a0d; }
 #resultSteps .miss { color: #bf4534; }
+.result .hint { font-size: clamp(0.95rem, 2.8vh, 1.35rem); color: #3f5652; }
+.result button { min-height: 3.4rem; font-size: 1.15rem; }

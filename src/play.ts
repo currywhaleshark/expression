@@ -3,6 +3,7 @@ import { StartingPose, motionObservation, observe, type Baseline } from "./dance
 import type { LessonId } from "./demo";
 import { PHRASES_PER_ROUND, createGame, routineSteps, type Game, type Judged } from "./game";
 import { builtInTrack, loadSong, play, saveSong, songTrack, tapTempo, videoSong, type Playback, type Song, type Track } from "./music";
+import { popVerdict } from "./verdict";
 import { VideoError, openVideo, videoId } from "./youtube";
 import type { TrackFrame } from "./tracker";
 
@@ -29,6 +30,10 @@ export function createPlayMode(deps: Deps) {
   const round = $("round"), score = $("score"), combo = $("combo");
   const panel = $("musicPanel"), result = $("result");
 
+  // Labels and messages at the top of the stage sit under the lane while it shows.
+  const measureLane = () => document.body.style.setProperty("--lane", `${lane.offsetHeight}px`);
+  new ResizeObserver(measureLane).observe(lane);
+
   let state: State = "idle", attempt = 0, note: string | null = null;
   let ctx: AudioContext | null = null;
   let builtIn: Promise<Track> | null = null, song: Song | null = null, useSong = false;
@@ -46,6 +51,7 @@ export function createPlayMode(deps: Deps) {
     startButton.textContent = next === "idle" || next === "result" ? "시작" : "그만";
     musicButton.disabled = next !== "idle" && next !== "result";
     lane.hidden = next !== "running";
+    measureLane();
     if (next !== "running") { countdown.hidden = true; verdict.textContent = ""; }
     result.hidden = next !== "result";
   }
@@ -134,11 +140,7 @@ export function createPlayMode(deps: Deps) {
     score.textContent = game!.score.toLocaleString("ko-KR");
     combo.textContent = judged.combo >= 2 ? `${judged.combo}콤보` : "";
     if (!verdictText[judged.verdict]) return;
-    verdict.textContent = verdictText[judged.verdict];
-    verdict.className = `verdict ${judged.grade}`;
-    // Restart the pop animation even when the same grade repeats.
-    void verdict.offsetWidth;
-    verdict.classList.add("pop");
+    popVerdict(verdict, verdictText[judged.verdict], judged.grade);
   }
 
   function showResult(summary: ReturnType<Game["summary"]>) {
