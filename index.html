@@ -41,7 +41,8 @@
     <div class="platform demo"></div><div class="platform me"></div>
     <div class="label demo">시범</div><div class="label me">나</div>
     <div id="lane" class="lane">
-      <div class="meter"><span><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v5m-5 1h10"/></svg>SCORE</span><b id="score">000000</b></div>
+      <div class="meter"><span><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v5m-5 1h10"/></svg>SCORE <small id="playerLabel"></small></span><b id="score">000000</b>
+        <small id="bestScore"></small></div>
       <div class="route">
         <span id="round"></span>
         <div id="laneSteps" class="laneSteps"></div>
@@ -69,6 +70,10 @@
     <p id="countdown" class="countdown" hidden></p>
     <section id="musicPanel" class="panel music" hidden>
       <div class="row head"><b>음악 고르기</b><button id="musicClose" type="button">닫기</button></div>
+      <div class="playerRow">
+        <label>플레이어 번호 <input id="playerNo" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="공용" aria-describedby="playerHint"></label>
+        <small id="playerHint">같은 기기에서 같은 번호로 내 기록을 이어가요.</small>
+      </div>
       <div id="playlist" aria-label="기본 음악 선택" role="group"></div>
       <div class="row listen">
         <button id="listen" type="button" aria-pressed="false">▶ 미리 듣기</button>
@@ -82,6 +87,7 @@
         <button type="submit">불러오기</button>
       </form>
       <div id="songSettings" hidden>
+        <p id="songBest"></p>
         <div class="row"><span class="name">빠르기</span>
           <button id="bpmDown" type="button" aria-label="빠르기 내리기">−</button><output id="bpmValue"></output>
           <button id="bpmUp" type="button" aria-label="빠르기 올리기">+</button>
@@ -103,9 +109,11 @@
       <p id="characterStatus" class="hint" aria-live="polite"></p>
     </section>
     <section id="result" class="panel result" hidden>
-      <strong class="resultTitle">STAGE CLEAR</strong>
+      <strong id="resultTitle" class="resultTitle">STAGE CLEAR</strong>
+      <p id="resultSong"></p>
       <p id="stars" class="stars"></p>
       <p id="resultScore" class="resultScore"></p>
+      <p id="resultBest" role="status" hidden></p>
       <p id="resultTally"></p>
       <ul id="resultSteps"></ul>
       <p id="resultTip" class="hint"></p>

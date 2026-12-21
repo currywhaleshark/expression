@@ -127,6 +127,12 @@ h1 span { color:var(--cyan); }
 .chain { text-align:right; color:var(--pink); text-shadow:0 0 .95em #ff2e8c60; }
 .chain span { justify-content:end; }
 .chain b { margin-left:auto; color:var(--pink); text-shadow:0 .06em #8b236f; }
+#playerLabel { font:800 .76em "Noto Sans KR",sans-serif; color:#dedaff; letter-spacing:0; white-space:nowrap; }
+#bestScore {
+  display:block; width:fit-content; margin-top:.15em; font:900 max(11px,.92em)/1.25 "Noto Sans KR",sans-serif;
+  white-space:nowrap; letter-spacing:0; font-variant-numeric:tabular-nums;
+}
+#bestScore.passed { color:var(--cyan); text-shadow:0 0 12px #4ff6ff8c; }
 #bonus { font:900 .86em "Noto Sans KR",sans-serif; letter-spacing:0; }
 .unscored .meter { visibility:hidden; }
 .route { display:grid; align-content:start; gap:1cqh; text-align:center; }
@@ -257,6 +263,15 @@ body:not([data-state=idle]) #start::before { clip-path:none; height:.72em; backg
   overflow:auto; width:min(33rem,calc(100% - 24px)); border:1px solid #65629d;
   background:#161632; box-shadow:0 15px 80px #000b; padding:1em; border-radius:1em;
 }
+.playerRow { display:flex; align-items:center; flex-wrap:wrap; gap:.35em .9em; margin-bottom:.8em; }
+.playerRow label { white-space:nowrap; }
+#playerNo {
+  width:4.4em; min-height:2.35em; padding:.25em; margin-left:.3em; border-radius:.5em;
+  background:#0a0b22; border:1px solid #666a9d; text-align:center; font:inherit; color:var(--gold);
+}
+#playerNo::placeholder { color:#d6d7ef; }
+#playerHint { flex:1 1 12em; color:#c1c1ea; font-size:.78em; }
+#playlist em,#songBest { font-style:normal; color:var(--gold); font-size:.86em; }
 #playlist { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5em; }
 #playlist button {
   --tint:var(--gold); display:grid; grid-template-columns:auto 1fr; text-align:left;
@@ -266,7 +281,7 @@ body:not([data-state=idle]) #start::before { clip-path:none; height:.72em; backg
 #playlist [data-track=roller] { --tint:var(--pink); }
 #playlist [data-track=neon] { --tint:#ac94ff; }
 #playlist span {
-  grid-row:span 2; width:2.4em; height:2.4em; display:grid; place-items:center; border-radius:50%;
+  grid-row:span 3; width:2.4em; height:2.4em; display:grid; place-items:center; border-radius:50%;
   font:1000 italic 1.15em var(--display); color:var(--tint); background:repeating-radial-gradient(#11112e 0 3px,#282549 4px 5px);
   border:2px solid var(--tint);
 }
@@ -286,6 +301,16 @@ body:not([data-state=idle]) #start::before { clip-path:none; height:.72em; backg
 .panel .head b { font-size:1.25em; }
 .panel.result { z-index:3; top:50%; left:50%; translate:-50% -50%; width:min(42rem,96%); text-align:center;
   box-shadow:0 0 0 120vw #04041db5; border:2px solid #887af6; background:linear-gradient(#292353,#12122f); }
+#resultSong { font-size:.92rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#c7caed; }
+#resultBest { font-weight:900; font-size:clamp(15px,2.6vh,26px); color:var(--gold); }
+.personalBest .resultTitle {
+  display:inline-block; padding:.12em 1em; border-radius:.35em; transform:skew(-9deg) rotate(-3deg);
+  background:var(--gold); color:#251044; box-shadow:0 .11em #e78920,0 0 1em #ffde3559;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .personalBest .resultTitle,#bestScore.passed { animation:recordPop .46s ease-out; }
+  @keyframes recordPop { 0% { scale:.67; } 40% { scale:1.14; } 100% { scale:1; } }
+}
 .resultTitle { font:1000 italic 1.3em var(--display); letter-spacing:.06em; color:var(--cyan); }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); gap: 8px; }
 .panel button.card {
@@ -348,12 +373,13 @@ body:not([data-state=idle]) #start::before { clip-path:none; height:.72em; backg
 }
 @media (max-aspect-ratio:1/1) {
   :root { --dock:clamp(118px,19vh,178px); }
-  .lane { padding:2cqh 4vw; grid-template-columns:1fr 1fr; }
+  .lane { padding:1cqh 4vw; grid-template-columns:1fr 1fr; }
   .meter { font-size:clamp(11px,min(2.8vw,3.1cqh),18px); }
   .route { grid-area:2/1/3/3; gap:.3em; margin-top:.4em; }
   .laneSteps b { font-size:min(2.7vw,3cqh); }
   #round { display:none; }
   #bonus { position:absolute; top:1.6em; right:4em; }
+  #bestScore { font-size:max(10px,.85em); }
   .label { top:85%; font-size:clamp(12px,3cqh,20px); }
   .cue { grid-template-columns:60% 40%; grid-template-rows:55% 45%; }
   .dots { grid-row:2; grid-column:1/3; --size:min(8.3vw,6vh); margin:0 6vw 2vh; }
@@ -406,6 +432,7 @@ body:not([data-state=idle]) #start::before { clip-path:none; height:.72em; backg
 }
 @container (width < 605px) and (height < 310px) {
   .meter b { font-size:1.8em; }
+  #bestScore { font-size:9px; }
   .cue p { font-size:12px; }
   .dots .now { box-shadow:0 0 0 2px #141324,0 0 0 3px var(--gold); }
   .dots span { border-width:1px; }

@@ -6,6 +6,7 @@ import {
   BUILT_IN_ROUNDS, builtInSeconds, loadBuiltIn, loadSong, play, playlist, saveSong, songTrack, tapTempo, videoSong,
   type Playback, type Selection, type Song, type Track,
 } from "./music";
+import { createHighScores, recordKey } from "./high-scores";
 import { popVerdict } from "./verdict";
 import { rewards } from "./rewards";
 import { VideoError, openVideo, videoId } from "./youtube";
@@ -21,12 +22,16 @@ type State = "idle" | "preparing" | "baseline" | "running" | "result";
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
 const verdictText: Record<Judged["verdict"], string> = {
   "정박": "퍼펙트!", "한 박 늦음": "좋아요! 조금 늦었어요", "박자 다시 확인": "좋아요! 박자를 맞춰요",
+  "리듬 성공": "좋아요! 리듬 보너스 +200", "교차 연습": "좋아요! 두 번째 박에 발을 더 모아요",
   "반대 방향": "좋아요! 방향은 반대로", "정지": "아쉬워요! 움직여 봐요", "동작 다시 확인": "아쉬워요! 시범을 따라 해요",
   "순서 다시 확인": "아쉬워요! 시범을 따라 해요", "인식 불확실": "잘 안 보였어요", "관찰 구간": "",
 };
 
 // "피벗을", "콩가 워크를": the object particle depends on the final consonant.
 const object = (word: string) => word + ((word.charCodeAt(word.length - 1) - 0xac00) % 28 ? "을" : "를");
+
+const points = (n: number) => n.toLocaleString("ko-KR") + "점";
+const bestLabel = (n: number) => n ? `최고 ${points(n)}` : "최고 —";
 
 export function createPlayMode(deps: Deps) {
   const startButton = $<HTMLButtonElement>("start"), musicButton = $<HTMLButtonElement>("music");
@@ -37,6 +42,18 @@ export function createPlayMode(deps: Deps) {
   let state: State = "idle", attempt = 0, note: string | null = null;
   let ctx: AudioContext | null = null;
   let song: Song | null = null, useSong = false;
+  const player = $<HTMLInputElement>("playerNo"), bestScore = $("bestScore");
+  const playerKey = "line-dance-player";
+  let storage: Storage | null = null;
+  try {
+    storage = window.localStorage;
+    const saved = storage.getItem(playerKey);
+    if (saved && /^\d{1,4}$/.test(saved)) player.value = saved;
+  } catch { /* Scores still work until the page closes. */ }
+  const scores = createHighScores(storage);
+  const currentSong = () => useSong && song ? song : selected;
+  const playerName = () => player.value ? player.value + "번" : "공용";
+  let challenge = { key: "", player: "", best: 0 };
   const savedKey = "line-dance-builtin";
   let selected: Selection = playlist[0], demoStart = performance.now();
   try { selected = playlist.find(t => t.id === localStorage.getItem(savedKey)) ?? selected; } catch { /* session only */ }
@@ -65,6 +82,7 @@ export function createPlayMode(deps: Deps) {
     startButton.textContent = next === "idle" ? "게임 시작" : "중단";
     musicButton.disabled = next !== "idle" && next !== "result";
     if (next === "idle") {
+      refreshBests();
       score.textContent = "000000";
       combo.textContent = "0";
       $("bonus").textContent = "";
@@ -73,6 +91,7 @@ export function createPlayMode(deps: Deps) {
     }
     if (next !== "running") { countdown.hidden = true; verdict.textContent = ""; }
     result.hidden = next !== "result";
+    if (next === "result") result.scrollTop = 0;
   }
 
   // ---- flow -----------------------------------------------------------------
@@ -91,6 +110,8 @@ export function createPlayMode(deps: Deps) {
     }
     loading++;
     refreshMusic();
+    const key = recordKey(player.value, currentSong());
+    challenge = { key, player: playerName(), best: scores.best(key) };
     const mine = ++attempt;
     setState("preparing");
     note = "음악과 카메라를 준비하고 있어요.";
@@ -146,6 +167,7 @@ export function createPlayMode(deps: Deps) {
     const summary = game!.summary();
     if (summary.score > 0) rewards.play("finish");
     showResult(summary);
+    refreshBests();
     game = null;
     track = null;
     note = null;
@@ -175,6 +197,10 @@ export function createPlayMode(deps: Deps) {
     }
     if (!verdictText[judged.verdict]) return;
     score.textContent = String(game!.score).padStart(6, "0");
+    if (challenge.best && game!.score > challenge.best && !bestScore.classList.contains("passed")) {
+      bestScore.textContent = "최고 기록 돌파!";
+      bestScore.classList.add("passed");
+    }
     combo.textContent = String(judged.combo);
     $("bonus").textContent = judged.combo ? `다음 점수 +${Math.min(5, judged.combo) * 10}%` : "";
     const slot = judged.index % PHRASES_PER_ROUND, step = routineSteps[Math.floor(slot / 2)];
@@ -191,6 +217,21 @@ export function createPlayMode(deps: Deps) {
 
   function showResult(summary: ReturnType<Game["summary"]>) {
     const { tally } = summary;
+    const record = scores.finish(challenge.key, summary);
+    const improved = record && summary.score > record.previous;
+    const title = $("resultTitle"), detail = $("resultBest");
+    $("resultSong").textContent = `${challenge.player} · ${track!.name}`;
+    title.textContent = improved ? (record.previous ? "신기록!" : "첫 기록 달성!") : "STAGE CLEAR";
+    result.classList.toggle("personalBest", !!improved);
+    detail.hidden = !record?.best;
+    if (record?.best) {
+      const gap = summary.score - record.previous;
+      const text = !record.previous ? "다음엔 이 점수를 넘어 봐요!" :
+        gap > 0 ? `이전 최고 ${points(record.previous)} · +${points(gap)}` :
+        gap === 0 ? "최고 기록과 동점이에요!" :
+        `최고 ${points(record.best)} · ${points(-gap)} 차이`;
+      detail.textContent = text + (record.temporary ? " (이 창에서만 유지)" : "");
+    }
     $("stars").textContent = summary.seen ? "★".repeat(summary.stars) + "☆".repeat(3 - summary.stars) : "";
     $("resultScore").textContent = summary.seen ? `${summary.score.toLocaleString("ko-KR")}점` : "판정 없이 마쳤어요";
     $("resultTally").textContent = summary.seen
@@ -231,7 +272,8 @@ export function createPlayMode(deps: Deps) {
     number.textContent = "0" + (i + 1);
     title.textContent = item.name;
     meta.textContent = `${item.genre} · ${item.bpm} BPM`;
-    button.append(number, title, meta);
+    const high = document.createElement("em");
+    button.append(number, title, meta, high);
     button.onclick = () => {
       loading++;
       stopPreview();
@@ -242,8 +284,27 @@ export function createPlayMode(deps: Deps) {
       refreshMusic();
     };
     $("playlist").append(button);
-    return button;
+    return { button, high, item };
   });
+
+  function refreshBests() {
+    const current = currentSong();
+    const target = scores.best(recordKey(player.value, current));
+    $("playerLabel").textContent = playerName();
+    bestScore.classList.remove("passed");
+    bestScore.textContent = bestLabel(target);
+    $("songBest").textContent = `${playerName()} · ${bestLabel(target)}`;
+    for (const { high, item } of choices) {
+      high.textContent = bestLabel(scores.best(recordKey(player.value, item)));
+    }
+  }
+
+  player.oninput = () => {
+    player.value = player.value.replace(/\D/g, "");
+    try { storage?.setItem(playerKey, player.value); } catch { /* session only */ }
+    refreshBests();
+  };
+  player.onfocus = () => player.select();
 
   function stopPreview() {
     sampleRequest++;
@@ -290,7 +351,8 @@ export function createPlayMode(deps: Deps) {
   function refreshMusic() {
     const mine = useSong && song;
     listen.hidden = !!mine;
-    choices.forEach((button, i) => button.setAttribute("aria-pressed", String(!mine && selected === playlist[i])));
+    refreshBests();
+    choices.forEach(({ button, item }) => button.setAttribute("aria-pressed", String(!mine && selected === item)));
     settings.hidden = !mine;
     // YouTube asks that its player stays on screen while it plays.
     videoBox.hidden = !(mine && song!.video);
@@ -330,6 +392,7 @@ export function createPlayMode(deps: Deps) {
     panel.hidden = !panel.hidden;
     musicButton.setAttribute("aria-expanded", String(!panel.hidden));
     if (panel.hidden) stopPreview();
+    else refreshBests();
   };
   function setSong(next: Song) {
     stopPreview();

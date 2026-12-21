@@ -6,8 +6,6 @@ import { createCharacter, type Joints } from "./rig";
 
 export type Body = {
   root: T.Object3D; draw(j: Joints): void; setGhost(on: boolean): void;
-  /** How much smaller than the joints the body is drawn. Its steps shrink with it. */
-  size?: number;
 };
 
 export function makeRoom(scene: T.Scene, background = 0xe9f0ef) {
@@ -41,7 +39,6 @@ function panel(shirtColor: number, coach = false) {
   let ghost = false;
   const character = {
     draw: (j: Joints) => body.draw(j),
-    size: () => body.size ?? 1,
     setGhost(on: boolean) { ghost = on; body.setGhost(on); },
   };
   function setBody(make: (scene: T.Scene, color: number) => Body) {
@@ -76,7 +73,6 @@ export function createStage(host: HTMLElement) {
   const demo = panel(0x167d79, true);
   const me = panel(0xd9822b);
   let mirrored = true;
-  const center = new T.Vector3();
 
   function render() {
     const width = host.clientWidth, height = host.clientHeight;
@@ -102,7 +98,7 @@ export function createStage(host: HTMLElement) {
   return {
     demo, me, render,
     drawDemo(j: Joints) { demo.character.draw(j); demo.follow(j.pelvis); },
-    drawMe(j: Joints) { me.character.draw(j); me.follow(center.copy(j.pelvis).multiplyScalar(me.character.size())); },
+    drawMe(j: Joints) { me.character.draw(j); me.follow(j.pelvis); },
     /** Gives "me" another body. The demo keeps the built-in one. */
     setMyBody(make: (scene: T.Scene, color: number) => Body) { me.setBody(make); },
     setMirror(on: boolean) {

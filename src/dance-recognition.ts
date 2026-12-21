@@ -69,9 +69,9 @@ export class StartingPose {
   }
 }
 
-export type Verdict = "정박" | "반대 방향" | "정지" | "한 박 늦음" | "박자 다시 확인" | "동작 다시 확인" | "인식 불확실";
+export type Verdict = "정박" | "리듬 성공" | "교차 연습" | "반대 방향" | "정지" | "한 박 늦음" | "박자 다시 확인" | "동작 다시 확인" | "인식 불확실";
 export type Recognition = { verdict: Verdict; offsets: number[]; timingShift?: number };
-type Sample = Feet & { t: number; crossed: boolean };
+type Sample = Feet & { t: number; crossed: boolean; ankleSpread: number };
 
 // Times below are measured in beats. Time 1 is the first landing, time 4 the last.
 export function recognize(drill: Drill, base: Baseline, frames: Observation[], start: number, beatMs: number,
@@ -82,7 +82,7 @@ export function recognize(drill: Drill, base: Baseline, frames: Observation[], s
     const ankleSpread = (body.right - body.left) / base.width;
     const crossed = ankleSpread < -0.02 || (ankleSpread < 0.08 &&
       body.heelSpread !== undefined && body.heelSpread / base.width < -0.07);
-    return [{ t: (t - start) / beatMs, crossed, left: (body.left - base.left) / base.width,
+    return [{ t: (t - start) / beatMs, crossed, ankleSpread, left: (body.left - base.left) / base.width,
       right: (body.right - base.right) / base.width }];
   });
   function covered(begin: number, end: number) {
@@ -111,14 +111,23 @@ export function recognize(drill: Drill, base: Baseline, frames: Observation[], s
 
   const steps = drills.find(m => m.id === drill)!.beats!.slice(0, 4);
   const stance = (base.right - base.left) / base.width;
+  const vine = drill === "grapevine";
+  // A wide or narrow starting pose should not dictate the size of every side step.
+  const landingStance = vine ? Math.max(0.35, Math.min(0.65, stance)) : stance;
   const other = (f: Foot): Foot => f === "right" ? "left" : "right";
-  let best: { quality: number; reversed: boolean; offsets: number[] } | null = null;
+  let best: { quality: number; reversed: boolean; offsets: number[]; crossed: boolean; close: boolean } | null = null;
   for (const reversed of [false, true]) {
     for (let k = -4; k <= 14; k++) {
       const shift = k / 10;
       if (!covered(shift, shift + 4)) continue;
+      if (vine) {
+        const advance = (foot: Foot) => at(shift + 4, foot) - at(shift, foot);
+        const travel = (advance("right") + advance("left")) / 2;
+        if ((reversed ? -travel : travel) < 0.4) continue;
+      }
       const offsets: number[] = [];
       let quality = 0;
+      let crossed = false, close = false;
       for (const [i, [normalFoot, action]] of steps.entries()) {
         const foot = reversed ? other(normalFoot) : normalFoot, support = other(foot);
         const direction = (drill === "stepTouch" && i >= 2 ? -1 : 1) * (reversed ? -1 : 1);
@@ -127,13 +136,17 @@ export function recognize(drill: Drill, base: Baseline, frames: Observation[], s
         const travel = (to - from) * direction;
         const supportTravel = Math.abs(at(end, support) - at(begin, support));
         const spread = stance + at(end, "right") - at(end, "left");
-        if (travel < 0.22 || supportTravel > Math.max(0.20, travel * 0.62)) break;
-        // A crossing may appear briefly before landing. Require observed ankle reversal
-        // in actual frames, without interpolating through an occlusion. One frame is not
-        // enough: the pose model sometimes swaps left and right for a single frame.
-        if (action === "crossBehind" && points.filter(p => Math.abs(p.t - end) <= 0.25 && p.crossed).length < 2) break;
-        if (action === "side" && spread < Math.max(0.32, stance + 0.10)) break;
-        if (action === "touch" && (spread < -0.06 || spread > stance + 0.24)) break;
+        if (travel < 0.22 || supportTravel > Math.max(0.20, travel * 0.62)) continue;
+        if (action === "crossBehind") {
+          // A front camera can see the ankles merge or briefly lose the rear foot.
+          // Only two actual reversals qualify for perfect, never an interpolated one.
+          const landing = points.filter(p => Math.abs(p.t - end) <= 0.35);
+          crossed = landing.filter(p => p.crossed && Math.abs(p.t - end) <= 0.25).length >= 2;
+          close = crossed || landing.filter(p => p.ankleSpread <= 0.30).length >= 2;
+          if (!close) continue;
+        }
+        if (action === "side" && spread < Math.max(0.32, landingStance + 0.10)) continue;
+        if (action === "touch" && (spread < -0.06 || spread > landingStance + 0.24)) continue;
         let arrival = end;
         for (let j = 1; j <= 20; j++) {
           const t = begin + j / 20;
@@ -143,14 +156,23 @@ export function recognize(drill: Drill, base: Baseline, frames: Observation[], s
         quality += Math.min(1.8, travel) - supportTravel -
           Math.abs(at(end + 0.10, foot) - at(end - 0.10, foot));
       }
-      if (offsets.length === 4 && (!best || quality > best.quality)) best = { quality, reversed, offsets };
+      if (offsets.length < (vine ? 3 : 4)) continue;
+      // Prefer complete sequences before comparing how cleanly the feet landed.
+      if (!best || offsets.length > best.offsets.length ||
+          (offsets.length === best.offsets.length && quality > best.quality)) {
+        best = { quality, reversed, offsets, crossed, close };
+      }
     }
   }
   if (!best) return result("동작 다시 확인");
   if (best.reversed !== (lead === "left")) return result("반대 방향", best.offsets);
   const matchesTiming = (target: number) => Math.abs(median(best!.offsets) - target) <= 0.35 &&
     best!.offsets.every(d => Math.abs(d - target) <= 0.48);
-  if (matchesTiming(0)) return result("정박", best.offsets);
+  if (vine && !best.close) return result("교차 연습", best.offsets);
+  if (matchesTiming(0)) {
+    const perfect = !vine || (best.crossed && best.offsets.length === 4);
+    return result(perfect ? "정박" : "리듬 성공", best.offsets);
+  }
   if (matchesTiming(1)) return result("한 박 늦음", best.offsets);
   return result("박자 다시 확인", best.offsets);
 }

@@ -29,12 +29,15 @@ export type Judged = { index: number; grade: Grade; verdict: PhraseResult["verdi
 export function gradeOf(verdict: PhraseResult["verdict"]): Grade {
   switch (verdict) {
     case "정박": return "perfect";
-    case "한 박 늦음": case "박자 다시 확인": case "반대 방향": return "good";
+    case "리듬 성공": case "교차 연습": case "한 박 늦음": case "박자 다시 확인": case "반대 방향": return "good";
     case "인식 불확실": case "관찰 구간": return "unseen";
     default: return "miss";
   }
 }
 const points: Record<Grade, number> = { perfect: 1000, good: 600, miss: 0, unseen: 0 };
+function basePoints(verdict: Judged["verdict"]) {
+  return points[gradeOf(verdict)] + (verdict === "리듬 성공" ? 200 : 0);
+}
 
 // `clock.beat0` is the performance.now() time of dance beat 0; it is read afresh each time
 // because a streamed song can stall. Without a baseline (no camera) the routine still plays
@@ -71,7 +74,7 @@ export function createGame(bpm: number, rounds: number, clock: { readonly beat0:
         else if (grade !== "unseen") combo++;
         bestCombo = Math.max(bestCombo, combo);
         // Each phrase in a streak is worth a little more, up to half again.
-        const earned = Math.round(points[grade] * (1 + 0.1 * Math.min(5, Math.max(0, combo - 1))));
+        const earned = Math.round(basePoints(verdict) * (1 + 0.1 * Math.min(5, Math.max(0, combo - 1))));
         score += earned;
         const judged = { index, grade, verdict, combo, earned, timingShift };
         results.push(judged);
@@ -83,11 +86,12 @@ export function createGame(bpm: number, rounds: number, clock: { readonly beat0:
       const tally: Record<Grade, number> = { perfect: 0, good: 0, miss: 0, unseen: 0 };
       for (const r of results) tally[r.grade]++;
       const seen = tally.perfect + tally.good + tally.miss;
-      const accuracy = seen ? (tally.perfect + 0.6 * tally.good) / seen : 0;
+      const accuracyOf = (items: Judged[]) => items.length
+        ? items.reduce((sum, r) => sum + basePoints(r.verdict), 0) / (1000 * items.length) : 0;
+      const accuracy = accuracyOf(results.filter(r => r.grade !== "unseen"));
       const steps = routineSteps.map((step, i) => {
         const mine = results.filter(r => Math.floor(r.index % PHRASES_PER_ROUND / 2) === i && r.grade !== "unseen");
-        return { ...step, seen: mine.length,
-          accuracy: mine.length ? mine.reduce((sum, r) => sum + points[r.grade], 0) / (1000 * mine.length) : 0 };
+        return { ...step, seen: mine.length, accuracy: accuracyOf(mine) };
       });
       return { score, bestCombo, tally, seen, accuracy,
         stars: !seen ? 0 : accuracy >= 0.85 ? 3 : accuracy >= 0.55 ? 2 : 1, steps };

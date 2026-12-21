@@ -18,11 +18,12 @@ type Deps = {
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
 const verdictText: Partial<Record<PhraseResult["verdict"], string>> = {
   "정박": "퍼펙트!", "한 박 늦음": "좋아요! 조금 늦었어요", "박자 다시 확인": "좋아요! 박자를 맞춰요",
+  "리듬 성공": "좋아요! 리듬이 딱 맞아요", "교차 연습": "좋아요! 두 번째 박에 발을 더 모아요",
   "반대 방향": "아쉬워요! 방향이 반대예요", "동작 다시 확인": "아쉬워요! 시범을 다시 봐요", "순서 다시 확인": "아쉬워요! 시범을 다시 봐요",
 };
 // Passing a phrase means the right step in the right direction; the beat may be a little off.
 const passes = (verdict: PhraseResult["verdict"]) =>
-  verdict === "정박" || verdict === "한 박 늦음" || verdict === "박자 다시 확인";
+  verdict !== "반대 방향" && (gradeOf(verdict) === "perfect" || gradeOf(verdict) === "good");
 const unseen = (verdict: PhraseResult["verdict"]) => verdict === "인식 불확실" || verdict === "관찰 구간";
 
 function loadStamps(): Set<LessonId> {

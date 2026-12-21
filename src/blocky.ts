@@ -1,5 +1,5 @@
 import * as T from "three";
-import { ANKLE_HEIGHT, hipPoint, shoulderPoint, trunkBasis, type Joints } from "./rig";
+import { ANKLE_HEIGHT, hipPoint, shoulderPoint, trunkBasis, type Joints, type Side } from "./rig";
 
 // A character built from boxes, moved by the same joints as the others.
 // Every part is a scaled copy of one cube, so a whole avatar costs about thirty boxes.
@@ -138,22 +138,37 @@ export function createBlockyCharacter(parent: T.Object3D, look: BlockLook) {
     for (const s of [-1, 1]) box(head, sole, 0.04, 0.09, 0.09, s * 0.19, 0, 0);
   }
 
-  function makeSide(shoeColor: number) {
+  return bindBlockBody(root, torso, () => ({
+    thigh: box(root, pants, 1, 1, 1), calf: box(root, pants, 1, 1, 1),
+    sleeve: box(root, shirt, 1, 1, 1), forearm: box(root, skin, 1, 1, 1), hand: box(root, skin, 1, 1, 1),
+  }));
+}
+
+type BlockLimbs = { thigh: T.Mesh; calf: T.Mesh; sleeve: T.Mesh; forearm: T.Mesh; hand: T.Mesh };
+
+// Both block styles use centred unit cubes for limbs. Keep the same joints, stride and
+// coloured shoes as the coach, including when one foot crosses in front of the other.
+export function bindBlockBody(root: T.Group, torso: T.Group, makeLimbs: (side: Side) => BlockLimbs) {
+  const cube = new T.BoxGeometry(1, 1, 1);
+  function makeSide(side: Side, shoeColor: number) {
     const shoe = new T.Group();
     root.add(shoe);
-    box(shoe, sole, 0.156, 0.03, 0.27, 0, 0.015, 0.045);
-    box(shoe, paint(shoeColor), 0.156, 0.085, 0.27, 0, 0.072, 0.045);
+    function layer(color: number, height: number, y: number) {
+      const mesh = new T.Mesh(cube, new T.MeshStandardMaterial({ color, roughness: 0.8 }));
+      mesh.scale.set(0.156, height, 0.27);
+      mesh.position.set(0, y, 0.045);
+      shoe.add(mesh);
+    }
+    layer(0x363e4b, 0.03, 0.015);
+    layer(shoeColor, 0.085, 0.072);
     const shadow = new T.Mesh(new T.CircleGeometry(1, 20),
       new T.MeshBasicMaterial({ color: 0x59766d, transparent: true, opacity: 0.19, depthWrite: false }));
     shadow.rotation.x = -Math.PI / 2;
     shadow.scale.set(0.1, 0.17, 1);
     root.add(shadow);
-    return {
-      thigh: box(root, pants, 1, 1, 1), calf: box(root, pants, 1, 1, 1),
-      sleeve: box(root, shirt, 1, 1, 1), forearm: box(root, skin, 1, 1, 1), hand: box(root, skin, 1, 1, 1), shoe, shadow,
-    };
+    return { ...makeLimbs(side), shoe, shadow };
   }
-  const parts = { left: makeSide(0x245fa4), right: makeSide(0xd45130) };
+  const parts = { left: makeSide("left", 0x245fa4), right: makeSide("right", 0xd45130) };
 
   const X = new T.Vector3(), Y = new T.Vector3(), Z = new T.Vector3(), M = new T.Matrix4();
   const hip = new T.Vector3(), shoulder = new T.Vector3();

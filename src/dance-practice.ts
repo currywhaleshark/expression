@@ -39,7 +39,7 @@ export function judgePhrase(phrase: PracticePhrase, baseline: Baseline, frames: 
 
   const alternate = phrase.drill === "stepTouch" ? "grapevine" : "stepTouch";
   const observed = recognize(alternate, baseline, frames, start, period);
-  if (["정박", "한 박 늦음", "반대 방향", "박자 다시 확인"].includes(observed.verdict)) {
+  if (["정박", "리듬 성공", "교차 연습", "한 박 늦음", "반대 방향", "박자 다시 확인"].includes(observed.verdict)) {
     return { verdict: "순서 다시 확인", detected: drills.find(m => m.id === alternate)!.name, offsets: observed.offsets };
   }
   return expected;
