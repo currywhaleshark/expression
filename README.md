@@ -5,6 +5,12 @@
 - **연습**: 교과서 다섯 동작(콩가 워크, 크로스 포인트, 헐리걸리, 바인 스텝, 피벗)을 하나씩 80 BPM으로 반복합니다. 판정은 없습니다.
 - **플레이**: 음악에 맞춰 다섯 동작을 이어서 추고, 4박마다 판정을 받습니다.
 
+## 바로 열기
+
+<https://currywhaleshark.github.io/expression/>
+
+`main` 브랜치에 올리면 GitHub Actions가 빌드해서 이 주소에 배포합니다(`.github/workflows/pages.yml`). HTTPS라서 패드 Chrome에서 카메라를 바로 쓸 수 있습니다.
+
 ## 실행
 
 ```powershell
