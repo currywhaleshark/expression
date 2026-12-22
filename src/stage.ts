@@ -77,18 +77,21 @@ export function createStage(host: HTMLElement, lite = false) {
 
   // The beat indicators change every frame. Reading layout after those writes
   // would force the browser to recalculate styles before drawing the stage.
-  let width = host.clientWidth, height = host.clientHeight;
+  let width = 0, height = 0;
+  function measureStage() {
+    width = host.clientWidth;
+    height = host.clientHeight;
+    host.style.setProperty("--sw", width / 100 + "px");
+    host.style.setProperty("--sh", height / 100 + "px");
+    updateResolution();
+  }
   function updateResolution() {
     const normal = tracking ? Math.min(displayRatio, 1) : displayRatio;
     const ratio = lite ? Math.min(0.75, 840 / Math.max(width, height, 1)) : normal;
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
   }
-  updateResolution();
-  new ResizeObserver(() => {
-    width = host.clientWidth;
-    height = host.clientHeight;
-    updateResolution();
-  }).observe(host);
+  measureStage();
+  new ResizeObserver(measureStage).observe(host);
 
   function render() {
     if (!width || !height) return;

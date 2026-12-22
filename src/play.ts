@@ -260,6 +260,10 @@ export function createPlayMode(deps: Deps) {
   // ---- music panel ----------------------------------------------------------
   const settings = $("songSettings"), status = $("songStatus"), previewButton = $<HTMLButtonElement>("songPreview");
   const videoBox = $("videoBox"), link = $<HTMLInputElement>("videoLink"), tapButton = $<HTMLButtonElement>("tapBeat");
+  function showVideo(visible: boolean) {
+    videoBox.hidden = !visible;
+    videoBox.parentElement!.classList.toggle("withVideo", visible);
+  }
   let preview: Playback | null = null, taps: number[] = [], loading = 0;
   try { link.value = localStorage.getItem("line-dance-youtube") ?? ""; } catch { /* No saved link. */ }
 
@@ -356,7 +360,7 @@ export function createPlayMode(deps: Deps) {
     choices.forEach(({ button, item }) => button.setAttribute("aria-pressed", String(!mine && selected === item)));
     settings.hidden = !mine;
     // YouTube asks that its player stays on screen while it plays.
-    videoBox.hidden = !(mine && song!.video);
+    showVideo(!!(mine && song!.video));
     $("videoTitle").textContent = mine && song!.video ? song!.name : "";
     if (videoBox.hidden) song?.video?.pause();
     $("trackName").textContent = mine ? song!.name : selected.name;
@@ -410,7 +414,7 @@ export function createPlayMode(deps: Deps) {
     status.textContent = "유튜브 영상을 불러오고 있어요.";
     if (song?.video) { song.video.destroy(); song = null; useSong = false; refreshMusic(); status.textContent = "유튜브 영상을 불러오고 있어요."; }
     $("videoTitle").textContent = "영상을 불러오는 중…";
-    videoBox.hidden = false;
+    showVideo(true);
     const failed = (error: unknown) => {
       if (mine !== loading && song?.video?.id !== id) return;
       console.error(error);
@@ -427,7 +431,7 @@ export function createPlayMode(deps: Deps) {
       const video = await openVideo(videoBox, id, failed);
       if (mine !== loading) return video.destroy();
       setSong(videoSong(video));
-      if (document.body.dataset.mode !== "play") videoBox.hidden = true;
+      if (document.body.dataset.mode !== "play") showVideo(false);
       try { localStorage.setItem("line-dance-youtube", link.value.trim()); } catch { /* Not remembered. */ }
     } catch (error) {
       if (mine === loading) failed(error);
@@ -491,7 +495,7 @@ export function createPlayMode(deps: Deps) {
       stopPreview();
       panel.hidden = true;
       song?.video?.pause();
-      videoBox.hidden = true;
+      showVideo(false);
       musicButton.setAttribute("aria-expanded", "false");
     },
     /** Entering play mode: the chosen video's player comes back on screen. */
