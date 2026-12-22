@@ -1,8 +1,9 @@
 import * as T from "three";
-import { createBlockyCharacter } from "./blocky";
-import { paintBackdrop } from "./backdrop";
+import { createBlockyCharacter, type BlockLook } from "./blocky";
+import { createBackdrop } from "./backdrop";
 import { disposeBody } from "./characters";
 import { createCharacter, type Joints } from "./rig";
+import type { Theme } from "./theme";
 
 export type Body = {
   root: T.Object3D; draw(j: Joints): void; setGhost(on: boolean): void;
@@ -23,19 +24,26 @@ export function makeRoom(scene: T.Scene, background = 0xe9f0ef) {
   scene.add(grid);
 }
 
-function panel(shirtColor: number, coach = false) {
+const coachFace = { face: "shades", top: "headphones", badge: "bolt" } as const;
+// Light on the dancers and the demo dancer's clothes. The rim light comes from the
+// gym windows, or from the neon ring each dancer stands in.
+const looks: Record<Theme, { ground: number; hemi: number; rim: number; rimDemo: number; rimMe: number; coach: BlockLook }> = {
+  gym: { ground: 0xd9c3a2, hemi: 2.3, rim: 1.4, rimDemo: 0xeaf6ff, rimMe: 0xeaf6ff, coach: {
+    skin: 0xbf7751, hair: 0x2a2224, shirt: 0x2f7d62, pants: 0x33424a, accent: 0xf0b429, ...coachFace } },
+  neon: { ground: 0xc3c1ff, hemi: 2.15, rim: 3.3, rimDemo: 0x28edff, rimMe: 0xff59de, coach: {
+    skin: 0xbf7751, hair: 0x221937, shirt: 0x00bbca, pants: 0x443580, accent: 0x50ffed, ...coachFace } },
+};
+
+function panel(shirtColor: number, theme: Theme, coach = false) {
   const scene = new T.Scene();
-  scene.add(new T.HemisphereLight(0xfff8fb, 0xc3c1ff, 2.15));
+  const ambient = new T.HemisphereLight(0xfffbf8, 0xffffff);
   const key = new T.DirectionalLight(0xfff0da, 2.1);
   key.position.set(-3, 5, 4);
-  const rim = new T.DirectionalLight(coach ? 0x28edff : 0xff59de, 3.3);
+  const rim = new T.DirectionalLight();
   rim.position.set(2, 2, -4);
-  scene.add(key, rim);
+  scene.add(ambient, key, rim);
   // The body can be swapped for a loaded model; callers keep talking to `character`.
-  let body: Body = coach ? createBlockyCharacter(scene, {
-    skin: 0xbf7751, hair: 0x221937, shirt: 0x00bbca, pants: 0x443580,
-    accent: 0x50ffed, face: "shades", top: "headphones", badge: "bolt",
-  }) : createCharacter(scene, shirtColor);
+  let body: Body = coach ? createBlockyCharacter(scene, looks[theme].coach) : createCharacter(scene, shirtColor);
   let ghost = false;
   const character = {
     draw: (j: Joints) => body.draw(j),
@@ -47,6 +55,18 @@ function panel(shirtColor: number, coach = false) {
     disposeBody(body);
     body = next;
     body.setGhost(ghost);
+  }
+  function light(next: Theme) {
+    const look = looks[next];
+    ambient.groundColor.set(look.ground);
+    ambient.intensity = look.hemi;
+    rim.color.set(coach ? look.rimDemo : look.rimMe);
+    rim.intensity = look.rim;
+  }
+  light(theme);
+  function setTheme(next: Theme) {
+    light(next);
+    if (coach) setBody(scene => createBlockyCharacter(scene, looks[next].coach));
   }
   const camera = new T.PerspectiveCamera(34, 1, 0.05, 30);
   // Aimed below the waist and a step back, so the floor under the feet stays clear of the cue.
@@ -64,18 +84,18 @@ function panel(shirtColor: number, coach = false) {
     camera.lookAt(target);
   }
   follow(target);
-  return { scene, camera, character, follow, setBody };
+  return { scene, camera, character, follow, setBody, setTheme };
 }
 
-export function createStage(host: HTMLElement, lite = false) {
-  paintBackdrop(host.querySelector<HTMLCanvasElement>("#backdrop")!);
+export function createStage(host: HTMLElement, lite = false, theme: Theme = "gym") {
+  const backdrop = createBackdrop(host.querySelector<HTMLCanvasElement>("#backdrop")!, theme);
   const renderer = new T.WebGLRenderer({ antialias: !lite, alpha: true });
   const displayRatio = Math.min(window.devicePixelRatio, 1.5);
   let tracking = false;
   renderer.setScissorTest(true);
   host.appendChild(renderer.domElement);
-  const demo = panel(0x167d79, true);
-  const me = panel(0xd9822b);
+  const demo = panel(0x167d79, theme, true);
+  const me = panel(0xd9822b, theme);
   let mirrored = true;
 
   // The beat indicators change every frame. Reading layout after those writes
@@ -125,6 +145,7 @@ export function createStage(host: HTMLElement, lite = false) {
     drawMe(j: Joints) { me.character.draw(j); me.follow(j.pelvis); },
     /** Gives "me" another body. The demo keeps the built-in one. */
     setMyBody(make: (scene: T.Scene, color: number) => Body) { me.setBody(make); },
+    setTheme(next: Theme) { for (const part of [backdrop, demo, me]) part.setTheme(next); },
     setMirror(on: boolean) {
       mirrored = on;
       renderer.domElement.style.transform = on ? "scaleX(-1)" : "";

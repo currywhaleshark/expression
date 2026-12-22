@@ -9,6 +9,7 @@ import {
   type Playback, type Selection, type Song, type Track,
 } from "./music";
 import { createHighScores, recordKey } from "./high-scores";
+import { stepIcon } from "./step-icon";
 import { popVerdict } from "./verdict";
 import { rewards } from "./rewards";
 import { VideoError, openVideo, videoId } from "./youtube";
@@ -35,7 +36,7 @@ const verdictText: Record<Judged["verdict"], string> = {
 const object = (word: string) => word + ((word.charCodeAt(word.length - 1) - 0xac00) % 28 ? "을" : "를");
 
 const points = (n: number) => n.toLocaleString("ko-KR") + "점";
-const bestLabel = (n: number) => n ? `최고 ${points(n)}` : "최고 —";
+const bestLabel = (n: number) => n ? `최고 ${points(n)}` : "";
 
 export function createPlayMode(deps: Deps) {
   const startButton = $<HTMLButtonElement>("start"), musicButton = $<HTMLButtonElement>("music");
@@ -94,7 +95,7 @@ export function createPlayMode(deps: Deps) {
     musicButton.disabled = next !== "idle" && next !== "result";
     if (next === "idle") {
       refreshBests();
-      score.textContent = "000000";
+      score.textContent = "0";
       combo.textContent = "0";
       $("bonus").textContent = "";
       lane.classList.remove("unscored");
@@ -151,7 +152,7 @@ export function createPlayMode(deps: Deps) {
     game = createGame(track!.bpm, track!.rounds, playback, baseline, dances.current);
     note = baseline ? null : "카메라 없이 따라 하기만 해요. 판정은 하지 않아요.";
     shownRound = shownPhrase = -1;
-    score.textContent = "000000";
+    score.textContent = "0";
     combo.textContent = "0";
     $("bonus").textContent = "";
     lane.classList.toggle("unscored", !baseline);
@@ -190,7 +191,7 @@ export function createPlayMode(deps: Deps) {
     laneSteps.replaceChildren(...dances.current.steps.map(step => {
       const group = document.createElement("div"), name = document.createElement("b");
       name.textContent = step.name;
-      group.append(name, ...step.halves.map(half => {
+      group.append(stepIcon(step.id), name, ...step.halves.map(half => {
         const cell = document.createElement("span");
         cell.title = half;
         cells.push(cell);
@@ -198,7 +199,7 @@ export function createPlayMode(deps: Deps) {
       }));
       return group;
     }));
-    round.textContent = roundIndex < 0 ? "안무 미리보기" : `${dances.current.name} · ROUND ${roundIndex + 1} / ${track!.rounds}`;
+    round.textContent = roundIndex < 0 ? "안무 미리보기" : `${dances.current.name} · ${track!.rounds}번 중 ${roundIndex + 1}번째`;
   }
 
   function showJudged(judged: Judged) {
@@ -206,7 +207,7 @@ export function createPlayMode(deps: Deps) {
       cells[judged.index % PHRASES_PER_ROUND].classList.add(judged.grade);
     }
     if (!verdictText[judged.verdict]) return;
-    score.textContent = String(game!.score).padStart(6, "0");
+    score.textContent = game!.score.toLocaleString("ko-KR");
     if (challenge.best && game!.score > challenge.best && !bestScore.classList.contains("passed")) {
       bestScore.textContent = "최고 기록 돌파!";
       bestScore.classList.add("passed");
@@ -220,7 +221,7 @@ export function createPlayMode(deps: Deps) {
     });
     if (judged.earned && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       for (const el of [score, combo]) el.animate([
-        { scale: "1" }, { scale: "1.24", color: "#fff", offset: .24 }, { scale: "1" },
+        { scale: "1" }, { scale: "1.18", offset: .24 }, { scale: "1" },
       ], 340);
     }
   }
@@ -231,7 +232,7 @@ export function createPlayMode(deps: Deps) {
     const improved = record && summary.score > record.previous;
     const title = $("resultTitle"), detail = $("resultBest");
     $("resultSong").textContent = `${challenge.player} · ${dances.current.name} · ${track!.name}`;
-    title.textContent = improved ? (record.previous ? "신기록!" : "첫 기록 달성!") : "STAGE CLEAR";
+    title.textContent = improved ? (record.previous ? "신기록!" : "첫 기록 달성!") : "끝까지 췄어요!";
     result.classList.toggle("personalBest", !!improved);
     detail.hidden = !record?.best;
     if (record?.best) {
@@ -278,14 +279,14 @@ export function createPlayMode(deps: Deps) {
 
   const listen = $("listen");
   let sample: AudioBufferSourceNode | null = null, sampleRequest = 0;
-  const choices = playlist.map((item, i) => {
+  const choices = playlist.map(item => {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.track = item.id;
     const number = document.createElement("span"), title = document.createElement("b"), meta = document.createElement("small");
-    number.textContent = "0" + (i + 1);
+    number.textContent = String(item.bpm);
     title.textContent = item.name;
-    meta.textContent = `${item.genre} · ${item.bpm} BPM`;
+    meta.textContent = item.genre;
     const high = document.createElement("em");
     button.append(number, title, meta, high);
     button.onclick = () => {
@@ -307,7 +308,7 @@ export function createPlayMode(deps: Deps) {
     $("playerLabel").textContent = playerName();
     bestScore.classList.remove("passed");
     bestScore.textContent = bestLabel(target);
-    $("songBest").textContent = `${playerName()} · ${bestLabel(target)}`;
+    $("songBest").textContent = `${playerName()} · ${bestLabel(target) || "아직 기록 없음"}`;
     for (const { high, item } of choices) {
       high.textContent = bestLabel(scores.best(scoreKey(item)));
     }

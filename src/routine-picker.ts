@@ -1,3 +1,4 @@
+import { stepIcon } from "./step-icon";
 import { defaultRoutine, moves, presets, routineFromKey, type Routine } from "./routines";
 
 export function createRoutinePicker(storage: Storage | null, onChange: () => void) {
@@ -52,17 +53,16 @@ export function createRoutinePicker(storage: Storage | null, onChange: () => voi
   function open() {
     const draft = presets.includes(custom) ? current : custom;
     slots.forEach((slot, i) => slot.value = draft.steps[i].id);
-    const buttons = available().map((dance, i) => {
+    const buttons = available().map(dance => {
       const button = document.createElement("button");
       button.type = "button";
       button.setAttribute("aria-pressed", String(dance === current));
       const number = document.createElement("i"), title = document.createElement("b"), order = document.createElement("span");
-      number.textContent = dance === current ? "✓" : String(i + 1).padStart(2, "0");
+      number.textContent = dance === current ? "✓" : "";
       title.textContent = dance.name;
       for (const step of dance.steps) {
         const item = document.createElement("small");
-        item.textContent = step.name;
-        item.dataset.step = step.id;
+        item.append(stepIcon(step.id), step.name);
         order.append(item);
       }
       button.append(number, title, order);

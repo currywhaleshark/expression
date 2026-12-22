@@ -5,12 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>라인댄스 따라 하기</title>
   <link rel="icon" href="./favicon.svg">
+  <script>
+    // Before the first paint, so a saved neon stage does not flash the gym.
+    try { if (localStorage.getItem("line-dance-theme") === "neon") document.documentElement.dataset.theme = "neon"; } catch { }
+  </script>
 </head>
 <body data-mode="play">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path id="sole" d="M28 56c-4-8-10-24 0-32 10-8 22 6 17 19l-3 13ZM28 61h15c4 20-17 21-15 0Z"/>
     <symbol id="playIcon" viewBox="0 0 24 24"><path d="M5 4Q5 1 8 3L21 11Q23 12 21 13L8 21Q5 23 5 20Z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="cameraIcon" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/></symbol>
-    <symbol id="bolt" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M13 1h8l-7 9h7L6 24l4-11H3Z"/></symbol>
     <symbol id="guide-loading" viewBox="0 0 100 100">
       <g transform="translate(16 16) scale(2.83)" stroke-width="2.5"><use href="#cameraIcon" width="24" height="24"/></g>
       <circle cx="39" cy="50" r="8" fill="white" stroke="none"/>
@@ -59,7 +63,7 @@
     </symbol>
   </svg>
   <header class="bar">
-    <h1 aria-label="라인댄스 따라 하기"><svg viewBox="0 0 40 32"><path d="M3 14v6m8-12v16M19 2v28M27 7v16m8-11v6" stroke-width="5"/></svg>LINE<span>DANCE</span></h1>
+    <h1 aria-label="라인댄스 따라 하기"><svg viewBox="16 14 68 66"><use href="#sole" class="left"/><use href="#sole" class="right" transform="translate(100 0) scale(-1 1)"/></svg>라인댄스</h1>
     <div class="modes">
       <button id="modePlay" type="button" aria-pressed="true"><svg><use href="#playIcon"/></svg>플레이</button>
       <button id="modePractice" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5ZM6 11v6q6 5 12 0v-6M22 9v8"/></svg>연습</button>
@@ -87,13 +91,13 @@
     <div class="platform demo"></div><div class="platform me"></div>
     <div class="label demo">시범</div><div class="label me">나</div>
     <div id="lane" class="lane">
-      <div class="meter"><span><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v5m-5 1h10"/></svg>SCORE <small id="playerLabel"></small></span><b id="score">000000</b>
+      <div class="meter"><span><i>점수</i> <small id="playerLabel"></small></span><b id="score">0</b>
         <small id="bestScore"></small></div>
       <div class="route">
         <span id="round"></span>
         <div id="laneSteps" class="laneSteps"></div>
       </div>
-      <div class="meter chain"><span><svg><use href="#bolt"/></svg>COMBO</span><b id="combo">0</b><small id="bonus"></small></div>
+      <div class="meter chain"><span>콤보</span><b id="combo">0</b><small id="bonus"></small></div>
     </div>
     <button id="start" type="button" class="primary">게임 시작</button>
     <div id="routineBar" role="group" aria-label="안무 선택">
@@ -116,19 +120,23 @@
     <p id="message" class="message"></p>
     <div id="cameraGuide" role="status" hidden>
       <svg viewBox="0 0 100 100" aria-hidden="true">
-        <circle cx="50" cy="50" r="47" fill="#0c0c30" stroke-width="5"/>
+        <circle cx="50" cy="50" r="47" fill="#22302b" stroke-width="5"/>
         <circle id="guideProgress" cx="50" cy="50" r="47" pathLength="100" transform="rotate(-90 50 50)" stroke-width="5" stroke-dasharray="100" stroke-dashoffset="100"/>
         <use id="guideIcon" width="100" height="100"/>
       </svg>
       <b id="guideLabel"></b>
     </div>
     <div class="cue" aria-live="polite">
-      <div class="current"><b id="cueFoot"></b><p id="cueAction"></p></div>
+      <div class="current"><b id="cueFoot"></b><svg class="soles" viewBox="16 14 68 66" aria-hidden="true"><use href="#sole" class="left"/><use href="#sole" class="right" transform="translate(100 0) scale(-1 1)"/></svg><p id="cueAction"></p></div>
       <div id="dots" class="dots"></div>
-      <div class="next"><b>다음 동작</b><p id="nextMove"></p></div>
+      <div class="next"><span id="nextIcon"></span><b>다음 동작</b><p id="nextMove"></p></div>
     </div>
     <section id="settingsPanel" class="panel settings" hidden>
       <div class="row head"><b>화면 설정</b><button id="settingsClose" type="button">닫기</button></div>
+      <div id="themes" class="row" role="group" aria-label="무대 고르기"><span class="name">무대</span>
+        <button type="button" data-theme-id="gym" aria-pressed="true">강당</button>
+        <button type="button" data-theme-id="neon" aria-pressed="false">네온</button>
+      </div>
       <div class="row">
         <button id="mirror" type="button" aria-pressed="true">거울 보기</button>
         <button id="recenter" type="button" disabled>가운데 다시 맞추기</button>
@@ -182,7 +190,7 @@
       <p id="characterStatus" class="hint" aria-live="polite"></p>
     </section>
     <section id="result" class="panel result" hidden>
-      <strong id="resultTitle" class="resultTitle">STAGE CLEAR</strong>
+      <strong id="resultTitle" class="resultTitle">끝까지 췄어요!</strong>
       <p id="resultSong"></p>
       <p id="stars" class="stars"></p>
       <p id="resultScore" class="resultScore"></p>

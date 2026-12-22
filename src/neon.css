@@ -1,0 +1,42 @@
+/* The neon theme: colours first, then the glow and slant that belong to it. Layout stays in style.css. */
+:root[data-theme=neon] {
+  --ink:#fff; --sub:#b4b7dc; --edge:#393b63; --paper:#12132f; --soft:#1c1d40;
+  --accent:#4ff6ff; --gold:#ffec58; --left:#4c9dff; --right:#ff6377;
+  --on:#0b0927; --dark:#140d33; --picked:#11314d; --track:#3b3c67; --past:#7f82b3; --field:#696e9e;
+  --scrim:#05031ba6; --board-sub:#dedaff; --star:#ffec58; --fair:#ffec58; --poor:#ffa4ce;
+  --pink:#ff59bb;
+  color-scheme:dark;
+}
+[data-theme=neon] .demo { --light:var(--accent); }
+[data-theme=neon] .me { --light:var(--pink); }
+[data-theme=neon] .platform {
+  border-color:var(--light); background:radial-gradient(ellipse,#10132ffa 15%,#221f52eb 56%,#303675);
+  box-shadow:0 calc(.7 * var(--sh)) 0 #100e32,0 calc(1 * var(--sh)) 0 var(--light),0 0 calc(3 * var(--sh)) var(--light);
+}
+[data-theme=neon] .platform::after { border-color:var(--light); }
+[data-theme=neon] .label {
+  color:var(--light); border:2px solid; background:#0b0927e8; box-shadow:0 0 .6em var(--light);
+  transform:translate(-50%,-50%) skew(-10deg);
+}
+[data-theme=neon] .route { background:#12132fe6; }
+[data-theme=neon] .laneSteps > div:has(.now) b { color:var(--accent); }
+[data-theme=neon] .laneSteps .now { box-shadow:0 0 12px #27e8ffad; }
+[data-theme=neon] .meter { background:#0b0927d9; color:var(--gold); }
+[data-theme=neon] .meter b { color:white; }
+[data-theme=neon] .chain,[data-theme=neon] .chain b { color:var(--pink); }
+[data-theme=neon] [data-state=idle] #start {
+  transform:translate(-50%,-50%) skew(-9deg); border:3px solid #fffba9; background:linear-gradient(#fff98b,#ffdc32);
+  box-shadow:0 .14em #ed8b20,0 .35em 1em #49115488;
+}
+[data-theme=neon] #routineBar { box-shadow:0 0 0 2px var(--accent),0 0 .8em #27e8ff60; }
+[data-theme=neon] .cue { background:linear-gradient(#1e1d45,#0e0f2a 75%); border-top:2px solid #554f92; }
+[data-theme=neon] .dots .now { box-shadow:0 0 22px var(--foot); }
+[data-theme=neon] .verdict.good { --tone:var(--accent); }
+[data-theme=neon] .verdict b,[data-theme=neon] .countdown { text-shadow:0 0 .4em var(--tone); }
+[data-theme=neon] .streak i { border-color:var(--gold); }
+[data-theme=neon] .streak .on { background:var(--gold); }
+[data-theme=neon] .streak.done { color:var(--gold); }
+[data-theme=neon] .stampPop { border-color:var(--gold); background:#931a78; color:var(--gold); }
+[data-theme=neon] .panel { box-shadow:0 15px 60px #000b; }
+[data-theme=neon] #routinePanel,[data-theme=neon] .panel.result { box-shadow:0 0 0 120vw var(--scrim); }
+[data-theme=neon] .laneSteps > div:not(:has(.now)) .stepIcon { opacity:.75; }

@@ -17,7 +17,7 @@ type Entry = { id: string; name: string; look?: BlockLook; file?: string; kenney
 const onThisComputer = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 export const characters: Entry[] = ([
   { id: "basic", name: "기본" },
-  { id: "block-cap", name: "모자", look: { skin: 0xf2c49b, shirt: 0xff3983, pants: 0x6436ad, hair: 0x452248, accent: 0xffb21c, face: "smile", top: "cap", badge: "star" } },
+  { id: "block-cap", name: "모자", look: { skin: 0xf2c49b, shirt: 0xf0a23a, pants: 0x3d5a78, hair: 0x4a3226, accent: 0x3f86b8, face: "smile", top: "cap", badge: "star" } },
   { id: "block-cat", name: "고양이", look: { skin: 0xf7d3b0, shirt: 0xef86ac, pants: 0x6a4fa3, hair: 0x2b2b33, accent: 0x2b2b33, face: "cat", top: "cat", badge: "heart" } },
   { id: "block-headphones", name: "헤드폰", look: { skin: 0xa9724f, shirt: 0x2c2f3a, pants: 0x4c5566, hair: 0x1d1a1a, accent: 0x39d0c0, face: "shades", top: "headphones", badge: "bolt" } },
   { id: "block-crown", name: "왕관", look: { skin: 0xe8b48a, shirt: 0x7a3fb0, pants: 0x2e2a4a, hair: 0xd9a441, accent: 0xf5c531, face: "wink", top: "crown", badge: "stripe" } },

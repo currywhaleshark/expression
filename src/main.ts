@@ -1,4 +1,5 @@
 import "./style.css";
+import "./neon.css";
 import { rewards } from "./rewards";
 import { createCharacterPicker } from "./characters";
 import { footNames, stepActions } from "./choreography";
@@ -13,6 +14,8 @@ import { createStage } from "./stage";
 import { createSyntheticCamera } from "./synthetic";
 import { startTracker, type TrackFrame, type Tracker } from "./tracker";
 import { createCameraGuide } from "./camera-guide";
+import { stepIcon } from "./step-icon";
+import { createThemePicker, savedTheme } from "./theme";
 
 const BPM = 80;
 const params = new URLSearchParams(location.search);
@@ -36,7 +39,9 @@ function initialLite() {
 }
 let lite = initialLite();
 const preferCpu = () => params.has("cpu") ? params.get("cpu") === "1" : lite;
-const stage = createStage($("stage"), lite);
+const theme = savedTheme();
+const stage = createStage($("stage"), lite, theme);
+createThemePicker(theme, stage.setTheme);
 const video = $<HTMLVideoElement>("video");
 const preview = $<HTMLCanvasElement>("preview");
 const message = $("message"), stats = $("stats"), dots = $("dots");
@@ -65,7 +70,7 @@ const nav = $("lessons");
 for (const lesson of lessons) {
   const button = document.createElement("button");
   button.type = "button";
-  button.textContent = lesson.name;
+  button.append(stepIcon(lesson.id), lesson.name);
   button.dataset.id = lesson.id;
   button.onclick = () => selectLesson(lesson.id);
   nav.append(button);
@@ -161,6 +166,7 @@ buttons.sound.onclick = () => {
 buttons.mirror.onclick = () => {
   mirrored = !mirrored;
   stage.setMirror(mirrored);
+  document.body.classList.toggle("unmirrored", !mirrored);
   buttons.mirror.setAttribute("aria-pressed", String(mirrored));
 };
 buttons.recenter.onclick = () => tracker?.recalibrate();
@@ -322,7 +328,7 @@ function drawPreview(image: Point[] | null) {
     ctx.lineWidth = 2.5;
     for (const [a, b] of bones) {
       const seen = Math.min(image[a].visibility ?? 0, image[b].visibility ?? 0) >= 0.5;
-      ctx.strokeStyle = !seen ? "rgba(255,255,255,0.35)" : a % 2 && b % 2 ? "#4f8ff0" : a % 2 === 0 && b % 2 === 0 ? "#ff7a52" : "#fff";
+      ctx.strokeStyle = !seen ? "rgba(255,255,255,0.35)" : a % 2 && b % 2 ? "#4a90e8" : a % 2 === 0 && b % 2 === 0 ? "#f0603c" : "#fff";
       ctx.beginPath();
       ctx.moveTo(image[a].x * w, image[a].y * h);
       ctx.lineTo(image[b].x * w, image[b].y * h);
@@ -397,7 +403,13 @@ function loop(now: number) {
     document.body.dataset.pulse = String(beat % 2);
     const steps = playMode.dance.steps;
     const nextStep = mode === "practice" ? lessons.find(l => l.id === lessonId)! : steps[(chunk + 1) % steps.length];
-    $("nextMove").textContent = game && (chunk + 1) * 8 >= total ? "마무리" : nextStep.name;
+    const ending = game && (chunk + 1) * 8 >= total;
+    $("nextMove").textContent = ending ? "마무리" : nextStep.name;
+    const nextId = ending ? "" : nextStep.id, nextIcon = $("nextIcon");
+    if (nextIcon.dataset.step !== nextId) {
+      nextIcon.dataset.step = nextId;
+      nextIcon.replaceChildren(...(ending ? [] : [stepIcon(nextStep.id)]));
+    }
     if (mode === "play" && !game) playMode.preview(beat);
     const count = list[beat];
     cueFoot.textContent = footNames[count.foot];

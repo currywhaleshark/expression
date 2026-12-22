@@ -29,7 +29,7 @@ export function popVerdict(box: HTMLElement, text: string, grade: Grade, hit?: H
     rewards.play(milestone ? "combo" : grade);
     if (milestone) {
       const combo = document.createElement("em");
-      combo.textContent = hit.combo + " COMBO!";
+      combo.textContent = hit.combo + "콤보!";
       box.append(combo);
     }
   }
