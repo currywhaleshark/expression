@@ -11,7 +11,7 @@ import type { Body } from "./stage";
 //   may not be handed out as files (Adobe terms), so those are `local`: shown only when the
 //   app runs on this computer, and their files are kept out of the repository.
 // Kenney's Blocky Characters a to r (CC0), in the order of their files in public/characters/kenney.
-const kenneyNames = ["수염 아저씨", "빨간 후드", "게임 티셔츠", "실험 인형", "보라 티셔츠", "초록 티셔츠", "빨간 로봇", "보라 로봇",
+const kenneyNames = ["수염 아저씨", "빨간 후드티", "게임 티셔츠", "실험 인형", "보라 티셔츠", "초록 티셔츠", "빨간 로봇", "보라 로봇",
   "안경 할아버지", "경찰관", "콧수염 아저씨", "좀비", "탐험가", "초록 옷 소녀", "초록 괴물", "해적", "정장 신사", "닌자"];
 type Entry = { id: string; name: string; look?: BlockLook; file?: string; kenney?: string; local?: boolean };
 const onThisComputer = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
