@@ -201,22 +201,27 @@ async function startCamera() {
   rewards.unlock();
   buttons.camera.disabled = true;
   showMessage("카메라와 자세 인식 모델을 준비하고 있어요.");
+  let source: MediaStream | undefined;
   try {
-    let source: MediaStream;
-    if (fake) source = fake.stream;
+    if (fake) source = fake.stream.clone();
     else {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("이 주소에서는 카메라를 쓸 수 없어요. HTTPS 주소로 열어 주세요.");
       source = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false,
+        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false,
       });
     }
+    let lastPreview = -Infinity;
     tracker = await startTracker(video, source, frame => {
       latest = frame;
       lastFrameAt = performance.now();
-      drawPreview(frame.image);
+      if (lastFrameAt - lastPreview >= 60) {
+        drawPreview(frame.image);
+        lastPreview = lastFrameAt;
+      }
       if (mode === "play") playMode.onFrame(frame);
       else practice.onFrame(frame);
     }, params.get("cpu") === "1", onTimers);
+    stage.setTracking(true);
     practice.camera(true);
     preview.hidden = false;
     buttons.camera.classList.add("live");
@@ -224,6 +229,10 @@ async function startCamera() {
     buttons.camera.title = $("cameraText").textContent = "카메라 끄기";
     showMessage("카메라 앞에 서 주세요.");
   } catch (error) {
+    if (!tracker) {
+      source?.getTracks().forEach(track => track.stop());
+      video.srcObject = null;
+    }
     const name = (error as Error).name;
     showMessage(name === "NotAllowedError" ? "카메라 권한을 허용해 주세요." :
       name === "NotFoundError" ? "카메라를 찾지 못했어요." : (error as Error).message || "카메라를 켜지 못했어요.");
@@ -237,6 +246,7 @@ function stopCamera() {
   if (mode === "play" && document.body.dataset.state !== "result") playMode.stop();
   tracker?.stop();
   tracker = null;
+  stage.setTracking(false);
   latest = null;
   practice.camera(false);
   preview.hidden = true;
@@ -250,7 +260,7 @@ function stopCamera() {
 }
 
 function showMessage(text: string | null) {
-  message.hidden = !text;
+  if (message.hidden === Boolean(text)) message.hidden = !text;
   if (text && message.textContent !== text) message.textContent = text;
 }
 
@@ -302,16 +312,24 @@ function click(accent: boolean) {
   osc.stop(audio.currentTime + 0.09);
 }
 
-function copyJoints(from: Joints, to: Joints) {
-  to.pelvis.copy(from.pelvis); to.up.copy(from.up); to.left.copy(from.left);
+// Ease only the visible avatar between sparse camera updates. The judge always
+// receives the original samples and their capture times.
+function followPose(from: Joints, to: Joints, amount: number) {
+  if (from.left.dot(to.left) < 0) amount = 1;
+  to.pelvis.lerp(from.pelvis, amount);
+  to.up.lerp(from.up, amount).normalize();
+  to.left.lerp(from.left, amount).normalize();
   for (const side of ["left", "right"] as const) {
-    to.knee[side].copy(from.knee[side]); to.ankle[side].copy(from.ankle[side]);
-    to.elbow[side].copy(from.elbow[side]); to.hand[side].copy(from.hand[side]);
-    to.foot[side].yaw = from.foot[side].yaw; to.foot[side].pitch = from.foot[side].pitch;
+    to.knee[side].lerp(from.knee[side], amount); to.ankle[side].lerp(from.ankle[side], amount);
+    to.elbow[side].lerp(from.elbow[side], amount); to.hand[side].lerp(from.hand[side], amount);
+    const foot = to.foot[side], target = from.foot[side];
+    const turn = target.yaw - foot.yaw;
+    foot.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * amount;
+    foot.pitch += (target.pitch - foot.pitch) * amount;
   }
 }
 
-let lastStats = 0, renderFrames = 0, renderFps = 0;
+let lastStats = 0, renderFrames = 0, renderFps = 0, lastPoseDraw = 0;
 function loop(now: number) {
   // A game runs on the music's clock; otherwise the lesson or routine preview loops.
   const game = mode === "play" ? playMode.running(now) : null;
@@ -352,7 +370,11 @@ function loop(now: number) {
   const fresh = !!tracker && !!latest && now - lastFrameAt < 600;
   if (tracker) {
     if (fresh && latest!.joints) {
-      copyJoints(latest!.joints, myPose);
+      const fps = tracker.stats.poseFps;
+      const smoothing = fps > 0 && fps < 24 ? Math.min(28, 260 / fps) : 0;
+      const amount = smoothing ? 1 - Math.exp(-(now - lastPoseDraw) / smoothing) : 1;
+      followPose(latest!.joints, myPose, amount);
+      lastPoseDraw = now;
       stage.me.character.setGhost(false);
     } else stage.me.character.setGhost(true);
   }
@@ -374,7 +396,7 @@ function loop(now: number) {
     lastStats = now;
     if (tracker) {
       const s = tracker.stats;
-      stats.textContent = `화면 ${renderFps.toFixed(0)}fps\n인식 ${s.poseFps.toFixed(0)}fps · ${s.inferenceMs.toFixed(0)}ms · ${s.delegate}`;
+      stats.textContent = `화면 ${renderFps.toFixed(0)}fps\n인식 ${s.poseFps.toFixed(0)}fps · ${s.inferenceMs.toFixed(0)}ms · ${s.delegate}${s.threaded ? " · 병렬" : ""}`;
     }
   }
   nextFrame(loop);

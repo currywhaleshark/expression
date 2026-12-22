@@ -19,12 +19,12 @@ const sequence = moveId => [{ uid: "test", moveId, counts: 8, facing: "front" }]
 const phrases = dancePhrases(sequence("grapevine"));
 
 // Project the demonstration's feet onto the camera's horizontal axis at 30 fps.
-function frames({ move = "grapevine", stop = 8, shift = 0, gap = 0, minSpread } = {}) {
+function frames({ move = "grapevine", stop = 8, shift = 0, gap = 0, minSpread, size = 1 } = {}) {
   const counts = compileDance(sequence(move));
   return Array.from({ length: 231 }, (_, i) => {
     const t = (i - 15) * 1000 / 30;
     const pose = sampleDance(counts, Math.min(stop, t / period - shift));
-    let left = -pose.left.x, right = -pose.right.x;
+    let left = -pose.left.x * size, right = -pose.right.x * size;
     if (minSpread !== undefined && right - left < minSpread) {
       const mid = (left + right) / 2;
       left = mid - minSpread / 2;
@@ -55,6 +55,11 @@ test("overlap, close feet and brief occlusion earn good without inventing a cros
   assert.deepEqual(both({ gap: 500 }), ["인식 불확실", "인식 불확실"]);
   assert.equal(gradeOf(both({ minSpread: 0, shift: 1 })[0]), "good");
   assert.notEqual(both({ minSpread: 0, shift: 1 })[0], "리듬 성공");
+});
+
+test("short strides receive Good without a perfect or rhythm bonus", () => {
+  assert.deepEqual(both({ size: 0.4 }), ["동작 성공", "동작 성공"]);
+  assert.equal(gradeOf("동작 성공"), "good");
 });
 
 test("three correct beats pass, two, standing still and returning to the start do not", () => {

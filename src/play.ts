@@ -21,6 +21,7 @@ type State = "idle" | "preparing" | "baseline" | "running" | "result";
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
 const verdictText: Record<Judged["verdict"], string> = {
+  "동작 성공": "좋아요! 잘 따라왔어요",
   "정박": "퍼펙트!", "한 박 늦음": "좋아요! 조금 늦었어요", "박자 다시 확인": "좋아요! 박자를 맞춰요",
   "리듬 성공": "좋아요! 리듬 보너스 +200", "교차 연습": "좋아요! 두 번째 박에 발을 더 모아요",
   "반대 방향": "좋아요! 방향은 반대로", "정지": "아쉬워요! 움직여 봐요", "동작 다시 확인": "아쉬워요! 시범을 따라 해요",

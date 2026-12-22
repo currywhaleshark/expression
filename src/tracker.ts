@@ -1,4 +1,5 @@
-import type { PoseLandmarker } from "@mediapipe/tasks-vision";
+import { startPoseRunner } from "./pose-runner";
+import type { PoseData } from "./pose-detector";
 import * as T from "three";
 import { OneEuro } from "./one-euro";
 import {
@@ -20,7 +21,7 @@ export type TrackFrame = {
   world: Point[][];
 };
 
-export type TrackerStats = { poseFps: number; inferenceMs: number; delegate: "GPU" | "CPU" };
+export type TrackerStats = { poseFps: number; inferenceMs: number; delegate: "GPU" | "CPU"; threaded: boolean };
 
 const CALIBRATION_FRAMES = 15;
 // A quick half turn takes about half a second, some 15 degrees a frame. Four times that is a glitch.
@@ -34,22 +35,8 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
   video.playsInline = true;
   await video.play();
 
-  const { FilesetResolver, PoseLandmarker } = await import("@mediapipe/tasks-vision");
-  const files = await FilesetResolver.forVisionTasks(new URL("pose", document.baseURI).href);
-  const create = (delegate: "GPU" | "CPU") => PoseLandmarker.createFromOptions(files, {
-    baseOptions: { modelAssetPath: new URL("pose/pose_landmarker_lite.task", document.baseURI).href, delegate },
-    runningMode: "VIDEO", numPoses: 2, outputSegmentationMasks: false,
-  });
-  let detector: PoseLandmarker;
-  let delegate: "GPU" | "CPU" = preferCpu ? "CPU" : "GPU";
-  try {
-    detector = await create(delegate);
-  } catch {
-    delegate = "CPU";
-    detector = await create(delegate);
-  }
-
-  const stats: TrackerStats = { poseFps: 0, inferenceMs: 0, delegate };
+  let runner = await startPoseRunner(preferCpu);
+  const stats: TrackerStats = { poseFps: 0, inferenceMs: 0, delegate: runner.delegate, threaded: runner.threaded };
   const worldFilters = Array.from({ length: 33 * 3 }, () => new OneEuro(1.4, 0.6));
   const travelFilters = [new OneEuro(0.9, 0.8), new OneEuro(0.5, 0.3)];
   const memory = freshMemory();
@@ -67,12 +54,34 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
     travelFilters.forEach(f => f.reset());
   }
 
-  function analyse(now: number, time = now) {
-    // detectForVideo needs strictly increasing timestamps.
+  let busy = false;
+  async function analyse(now: number, time = now) {
+    // Skip stale frames instead of queuing work behind a slow inference.
+    // Bound the local fallback even if the first (warm-up) frame took seconds.
+    const interval = runner.threaded ? 24 : Math.min(125, Math.max(60, stats.inferenceMs + 16));
+    if (busy || now - lastStamp < interval) return;
+    busy = true;
     const stamp = Math.max(now, lastStamp + 1);
     lastStamp = stamp;
     const began = performance.now();
-    const result = detector.detectForVideo(video, stamp);
+    let result: PoseData;
+    try {
+      result = await runner.detect(video, stamp);
+    } catch (error) {
+      if (stopped) return;
+      if (!runner.threaded) throw error;
+      console.warn("Pose frame transfer failed, using local detection", error);
+      const fallback = await startPoseRunner(preferCpu, false);
+      if (stopped) { fallback.close(); return; }
+      runner.close();
+      runner = fallback;
+      stats.delegate = runner.delegate;
+      stats.threaded = false;
+      return;
+    } finally {
+      busy = false;
+    }
+    if (stopped) return;
     const spent = performance.now() - began;
     stats.inferenceMs = stats.inferenceMs ? stats.inferenceMs * 0.9 + spent * 0.1 : spent;
     frameCount++;
@@ -132,14 +141,14 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
     // Judge a movement by when the camera saw it, not when the frame reached the page.
     const capture = metadata.captureTime;
     const time = capture !== undefined && capture > 0 && capture <= now ? capture : metadata.presentationTime;
-    try { analyse(now, time); } catch (error) { console.error(error); }
+    void analyse(now, time).catch(console.error);
     callback = video.requestVideoFrameCallback(onVideoFrame);
   }
   function onAnimation(now: number) {
     if (stopped) return;
     if (video.readyState >= 2 && video.currentTime !== lastMedia) {
       lastMedia = video.currentTime;
-      try { analyse(now); } catch (error) { console.error(error); }
+      void analyse(now).catch(console.error);
     }
     raf = nextFrame(onAnimation);
   }
@@ -157,7 +166,7 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
       if (callback !== undefined) video.cancelVideoFrameCallback(callback);
       cancelAnimationFrame(raf);
       clearTimeout(raf);
-      detector.close();
+      runner.close();
       source.getTracks().forEach(track => track.stop());
       video.srcObject = null;
     },

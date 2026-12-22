@@ -17,7 +17,7 @@ function similarity(a: number[], b: number[]) {
 // The textbook pivot: two quarter turns in four beats, so each phrase is a half turn.
 // Seen from behind, the pose model sometimes swaps left and right, which reads as a
 // half-turn jump. cos(2·turn) is the same either way: +1 facing front or back, -1 in profile.
-export function recognizePivot(counts: DanceCount[], frames: Observation[], start: number, period: number): Recognition {
+export function recognizePivot(counts: DanceCount[], frames: Observation[], start: number, period: number, relaxed = false): Recognition {
   const answer = (verdict: Recognition["verdict"], timingShift?: number): Recognition => ({ verdict, offsets: [], timingShift });
   const heading = counts[0].fromYaw;
   const samples = frames.flatMap(f => f.motion ? [{ t: (f.t - start) / period, turn: wrap(f.motion.yaw - heading) }] : []);
@@ -63,7 +63,8 @@ export function recognizePivot(counts: DanceCount[], frames: Observation[], star
     best = score; offset = shift; reversed = profile.length > 0 && mean(profile) < -0.2;
   }
   if (!visible) return answer("인식 불확실");
-  if (best < 0.6) return answer("동작 다시 확인");
+  // Slightly uneven turns may earn Good. Both facing checks still apply.
+  if (best < (relaxed ? 0.50 : 0.6)) return answer("동작 다시 확인");
   if (reversed) return answer("반대 방향", offset);
   return answer(Math.abs(offset) <= 0.35 ? "정박" : Math.abs(offset - 1) <= 0.35 ? "한 박 늦음" : "박자 다시 확인", offset);
 }

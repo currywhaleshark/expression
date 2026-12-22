@@ -29,7 +29,7 @@ export type Judged = { index: number; grade: Grade; verdict: PhraseResult["verdi
 export function gradeOf(verdict: PhraseResult["verdict"]): Grade {
   switch (verdict) {
     case "정박": return "perfect";
-    case "리듬 성공": case "교차 연습": case "한 박 늦음": case "박자 다시 확인": case "반대 방향": return "good";
+    case "동작 성공": case "리듬 성공": case "교차 연습": case "한 박 늦음": case "박자 다시 확인": case "반대 방향": return "good";
     case "인식 불확실": case "관찰 구간": return "unseen";
     default: return "miss";
   }

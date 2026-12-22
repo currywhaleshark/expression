@@ -27,10 +27,10 @@ function similarity(a:number[], b:number[]) {
 function angle(value:number) { return Math.atan2(Math.sin(value),Math.cos(value)); }
 
 export function recognizeTextbook(step:TextbookStep, counts:DanceCount[], base:Baseline, frames:Observation[],
-  start:number, period:number): Recognition {
+  start:number, period:number, relaxed = false): Recognition {
   const answer = (verdict:Recognition["verdict"], timingShift?:number): Recognition => ({verdict,offsets:[],timingShift});
   const lateral = step==="crossPoint" || step==="hully";
-  const samples = frames.flatMap(f=>f.motion && (step==="pivot" || (lateral ? f.motion.anklesVisible : f.motion.bothFeet)) ?
+  const samples = frames.flatMap(f=>f.motion && (step==="pivot" || (lateral || relaxed ? f.motion.anklesVisible : f.motion.bothFeet)) ?
     [{t:(f.t-start)/period, ...f.motion}] : []);
   const times = Array.from({length:33},(_,i)=>i/8);
   const axes=channels[step];
@@ -48,7 +48,8 @@ export function recognizeTextbook(step:TextbookStep, counts:DanceCount[], base:B
     let lo=0, hi=samples.length-1;
     while(hi-lo>1){const mid=(lo+hi)>>1;if(samples[mid].t<t)lo=mid;else hi=mid;}
     const a=samples[lo], b=samples[hi];
-    if (!a || !b || t<a.t-.13 || t>b.t+.13 || b.t-a.t>Math.min(.58,430/period)) return null;
+    const maxGap = relaxed ? Math.min(.82, 580/period) : Math.min(.58,430/period);
+    if (!a || !b || t<a.t-.13 || t>b.t+.13 || b.t-a.t>maxGap) return null;
     const fraction=Math.max(0,Math.min(1,(t-a.t)/(b.t-a.t||1)));
     const x=features(a), y=features(b);
     for(const key of Object.keys(x) as Channel[]) x[key] += (key==="turn"?angle(y[key]-x[key]):y[key]-x[key])*fraction;
@@ -77,7 +78,11 @@ export function recognizeTextbook(step:TextbookStep, counts:DanceCount[], base:B
       if(inside.filter(p=>Math.abs(angle(p.yaw))>1.05).length>Math.max(2,inside.length*.12))continue;
     }
     if(step==="crossPoint"){
-      if(![8,24].every(i=>observed.slice(i-2,i+3).some(p=>p.right-p.left<.04)))continue;
+      // For Good, allow one clear crossing or two close approaches. Still
+      // require the sideways points, forward/back direction and depth pattern.
+      const gaps = [8,24].map(i=>Math.min(...observed.slice(i-2,i+3).map(p=>p.right-p.left)));
+      const crossed = gaps.filter(g=>g<.04).length;
+      if (crossed < 2 && !(relaxed && (crossed === 1 || gaps.every(g=>g<=.30)))) continue;
       const direction=counts[0].action==="crossBackTravel"?-1:1;
       const endpoints=samples.filter(p=>p.t>=shift && p.t<=shift+4);
       if(endpoints.length<2 || direction*(endpoints.at(-1)!.floorY-endpoints[0].floorY)/base.width<-.08)continue;
@@ -86,14 +91,14 @@ export function recognizeTextbook(step:TextbookStep, counts:DanceCount[], base:B
     if(step==="hully"){
       const side=counts[0].foot==="right"?1:-1;
       const advance=side*((observed[32].right+observed[32].left)-(observed[0].right+observed[0].left))/2;
-      if(advance<.60 || observed.filter(p=>p.right-p.left<-.08).length>4)continue;
+      if(advance<(relaxed ? .36 : .60) || observed.filter(p=>p.right-p.left<-.08).length>4)continue;
     }
     if(step==="conga"){
       const initial=samples.find(p=>p.t>=shift-.06);
       const final=samples.find(p=>p.t>=shift+3.94);
       const sign=counts[0].action==="forward"?1:-1;
       if(!initial || !final || sign*(final.floorY-initial.floorY)/base.width<-.08 ||
-        range(observed.map(p=>(p.right+p.left)/2))>.72 ||
+        range(observed.map(p=>(p.right+p.left)/2))>(relaxed ? .90 : .72) ||
         observed.filter(p=>p.right-p.left<-.08).length>4)continue;
     }
     const scores=axes.map(key=>{
@@ -101,7 +106,7 @@ export function recognizeTextbook(step:TextbookStep, counts:DanceCount[], base:B
         // Monocular forward/backward estimates can settle after the visible foot
         // lift. Match the same alternating strides within this phrase only.
         const expected=target.map(p=>p.depth), actual=observed.map(p=>p.depth);
-        if(range(actual)<.19)return -1;
+        if(range(actual)<(relaxed ? .13 : .19))return -1;
         let match=similarity(expected,actual);
         for(let lag=1;lag<=2;lag++){
           match=Math.max(match,similarity(expected.slice(0,-lag),actual.slice(lag)));
@@ -118,16 +123,17 @@ export function recognizeTextbook(step:TextbookStep, counts:DanceCount[], base:B
         return similarity(reference,heights);
       }
       const values=observed.map(p=>p[key]);
-      if(range(values)<(key==="turn"? .7 : .19))return -1;
+      const minimum = key==="turn" ? .7 : relaxed && key==="lift" ? .08 : .19;
+      if(range(values)<minimum)return -1;
       return similarity(target.map(p=>p[key]),values);
     });
     // Depth order distinguishes the alternating forward strides. Foot height is
     // secondary because monocular depth can bias the inferred floor plane.
-    if(step==="conga" || step==="pivot" ? scores[0]<.58 || scores[1]<-.1 : Math.min(...scores)<.30)continue;
+    if(step==="conga" || step==="pivot" ? scores[0]<(relaxed ? .52 : .58) || scores[1]<-.1 : Math.min(...scores)<.30)continue;
     const score=step==="conga" || step==="pivot" ? .78*scores[0]+.22*scores[1] : scores.reduce((a,b)=>a+b,0)/scores.length;
     if(score>best){best=score;offset=shift;}
   }
   if(!visible)return answer("인식 불확실");
-  if(best<.62)return answer("동작 다시 확인");
+  if(best<(relaxed ? .54 : .62))return answer("동작 다시 확인");
   return answer(Math.abs(offset)<=.35?"정박":Math.abs(offset-1)<=.35?"한 박 늦음":"박자 다시 확인",offset);
 }

@@ -67,19 +67,27 @@ function panel(shirtColor: number, coach = false) {
 export function createStage(host: HTMLElement) {
   paintBackdrop(host.querySelector<HTMLCanvasElement>("#backdrop")!);
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  const displayRatio = Math.min(window.devicePixelRatio, 1.5);
+  renderer.setPixelRatio(displayRatio);
   renderer.setScissorTest(true);
   host.appendChild(renderer.domElement);
   const demo = panel(0x167d79, true);
   const me = panel(0xd9822b);
   let mirrored = true;
 
+  // The beat indicators change every frame. Reading layout after those writes
+  // would force the browser to recalculate styles before drawing the stage.
+  let width = host.clientWidth, height = host.clientHeight;
+  new ResizeObserver(() => {
+    width = host.clientWidth;
+    height = host.clientHeight;
+  }).observe(host);
+
   function render() {
-    const width = host.clientWidth, height = host.clientHeight;
     if (!width || !height) return;
     const canvas = renderer.domElement;
-    if (canvas.width !== Math.round(width * renderer.getPixelRatio()) ||
-      canvas.height !== Math.round(height * renderer.getPixelRatio())) renderer.setSize(width, height, false);
+    if (canvas.width !== Math.floor(width * renderer.getPixelRatio()) ||
+      canvas.height !== Math.floor(height * renderer.getPixelRatio())) renderer.setSize(width, height, false);
     const half = Math.floor(width / 2);
     // When mirrored the whole canvas is flipped with CSS, so the demo is drawn on the right half.
     const order = mirrored ? [me, demo] : [demo, me];
@@ -97,6 +105,8 @@ export function createStage(host: HTMLElement) {
 
   return {
     demo, me, render,
+    // Leave the score and other DOM text at native resolution.
+    setTracking(on: boolean) { renderer.setPixelRatio(on ? Math.min(displayRatio, 1) : displayRatio); },
     drawDemo(j: Joints) { demo.character.draw(j); demo.follow(j.pelvis); },
     drawMe(j: Joints) { me.character.draw(j); me.follow(j.pelvis); },
     /** Gives "me" another body. The demo keeps the built-in one. */

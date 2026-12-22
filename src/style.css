@@ -112,10 +112,10 @@ h1 span { color:var(--cyan); }
 @keyframes ring { from { opacity:.85; scale:.95; } to { opacity:0; scale:1.17; } }
 @keyframes ringAlt { from { opacity:.85; scale:.95; } to { opacity:0; scale:1.17; } }
 .label {
-  position:absolute; left:var(--x); top:90%; translate:-50% -50%; min-width:5.2em;
+  position:absolute; left:var(--x); top:90%; min-width:5.2em;
   color:var(--light); font-size:clamp(16px,min(2cqw,4.2cqh),32px); font-weight:950; text-align:center;
   background:#0b0927e8; border:2px solid; border-radius:.4em; padding:.08em .85em;
-  transform:skew(-10deg); box-shadow:0 0 .65em color-mix(in srgb,var(--light) 35%,transparent);
+  transform:translate(-50%,-50%) skew(-10deg); box-shadow:0 0 .65em color-mix(in srgb,var(--light) 35%,transparent);
 }
 .lane { display:grid; grid-template-columns:21% 58% 21%; padding:3.7cqh 3.3cqw 0; pointer-events:none; }
 .meter {
@@ -149,16 +149,16 @@ h1 span { color:var(--cyan); }
 .laneSteps .unseen { background:#77779d; }
 
 #start {
-  position:absolute; left:50%; top:43%; translate:-50% -50%; transform:skew(-9deg);
+  position:absolute; left:50%; top:43%; transform:translate(-50%,-50%) skew(-9deg);
   font-size:clamp(18px,min(2.65cqw,6.7cqh),54px); font-weight:1000; letter-spacing:-.05em;
   padding:0 1.15em; min-height:2.25em; color:#1f1241;
   border:3px solid #fffba9; border-radius:.48em; background:linear-gradient(#fff98b,#ffdc32);
   box-shadow:0 .14em #ed8b20,0 .25em #371041,0 0 0 .13em #371041,0 .35em 1em #49115488;
 }
 #start::before { content:""; width:.72em; height:.86em; clip-path:polygon(0 0,100% 50%,0 100%); background:currentColor; }
-#start:active { translate:-50% -44%; }
+#start:active { transform:translate(-50%,-44%) skew(-9deg); }
 body:not([data-state=idle]) #start {
-  top:auto; left:2cqw; bottom:3%; translate:0; transform:none; font-size:clamp(14px,1.25cqw,21px);
+  top:auto; left:2cqw; bottom:3%; transform:none; font-size:clamp(14px,1.25cqw,21px);
   background:#1a1537e6; color:white; border:1px solid #ffffff70; box-shadow:none; min-height:2.6em;
 }
 body:not([data-state=idle]) #start::before { clip-path:none; height:.72em; background:#ff6c96; }
