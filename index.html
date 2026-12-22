@@ -96,6 +96,23 @@
       <div class="meter chain"><span><svg><use href="#bolt"/></svg>COMBO</span><b id="combo">0</b><small id="bonus"></small></div>
     </div>
     <button id="start" type="button" class="primary">게임 시작</button>
+    <div id="routineBar" role="group" aria-label="안무 선택">
+      <button id="routinePrev" type="button" aria-label="이전 안무"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+      <button id="routineMenu" type="button" aria-expanded="false" aria-controls="routinePanel">
+        <span>안무</span><b id="routineName" aria-live="polite"></b><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg>
+      </button>
+      <button id="routineNext" type="button" aria-label="다음 안무"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+    <section id="routinePanel" class="panel" aria-label="안무 고르기" hidden>
+      <div class="row head"><b>안무 고르기</b><button id="routineClose" type="button">닫기</button></div>
+      <div id="routineList"></div>
+      <div class="compose">
+        <b>나만의 안무</b>
+        <span class="hint">한 칸에 8박씩, 같은 동작을 여러 번 골라도 돼요.</span>
+        <div id="routineSlots"></div>
+        <button id="routineApply" type="button" class="primary">이 순서로 적용</button>
+      </div>
+    </section>
     <p id="message" class="message"></p>
     <div id="cameraGuide" role="status" hidden>
       <svg viewBox="0 0 100 100" aria-hidden="true">
@@ -175,6 +192,7 @@
       <p id="resultTip" class="hint"></p>
       <div class="row">
         <button id="again" type="button" class="primary">다시 하기</button>
+        <button id="changeRoutine" type="button">안무 바꾸기</button>
         <button id="toPractice" type="button">연습하러 가기</button>
       </div>
     </section>

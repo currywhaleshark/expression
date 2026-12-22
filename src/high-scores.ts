@@ -1,8 +1,8 @@
 import type { Selection, Song } from "./music";
 
-export function recordKey(player: string, song: Selection | Song) {
+export function recordKey(player: string, song: Selection | Song, routineKey = "") {
   const id = "id" in song ? `builtin:${song.id}` : song.key;
-  return `line-dance-best:v1:${player || "shared"}:${id}`;
+  return `line-dance-best:v1:${player || "shared"}:${id}` + (routineKey ? `:routine:${routineKey}` : "");
 }
 
 type StorageAccess = Pick<Storage, "getItem" | "setItem">;

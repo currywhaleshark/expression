@@ -2,24 +2,19 @@ import type { SequenceBlock } from "./choreography";
 import { compileDance } from "./dance-motion";
 import { dancePhrases, judgePhrase, type PhraseResult } from "./dance-practice";
 import type { Baseline, Observation } from "./dance-recognition";
-import type { LessonId } from "./demo";
+import { defaultRoutine } from "./routines";
 
 // One round is 40 beats: each step fills two 4-beat phrases, out and back.
-export const routineSteps: { id: LessonId; name: string; halves: [string, string] }[] = [
-  { id: "conga", name: "콩가 워크", halves: ["앞으로", "뒤로"] },
-  { id: "hully", name: "헐리걸리", halves: ["오른쪽", "왼쪽"] },
-  { id: "grapevine", name: "바인 스텝", halves: ["오른쪽", "왼쪽"] },
-  { id: "crossPoint", name: "크로스 포인트", halves: ["앞으로", "뒤로"] },
-  { id: "pivot", name: "피벗", halves: ["반 바퀴", "반 바퀴"] },
-];
-export const PHRASES_PER_ROUND = routineSteps.length * 2;
+export const PHRASES_PER_ROUND = defaultRoutine.steps.length * 2;
 
-export function routine(rounds: number): SequenceBlock[] {
-  return Array.from({ length: rounds }, (_, round) => routineSteps.flatMap(({ id }): SequenceBlock[] =>
-    id === "crossPoint" ? [
-      { uid: `${round}-x1`, moveId: id, counts: 4, facing: "front" },
-      { uid: `${round}-x2`, moveId: id, counts: 4, facing: "front", opposite: true },
-    ] : [{ uid: `${round}-${id}`, moveId: id, counts: 8, facing: "front" }])).flat();
+export function routine(rounds: number, dance = defaultRoutine): SequenceBlock[] {
+  return Array.from({ length: rounds }, (_, round) => dance.steps.flatMap(({ id }, slot): SequenceBlock[] => {
+    const uid = `${round}-${slot}-${id}`;
+    return id === "crossPoint" ? [
+      { uid: uid + "-1", moveId: id, counts: 4, facing: "front" },
+      { uid: uid + "-2", moveId: id, counts: 4, facing: "front", opposite: true },
+    ] : [{ uid, moveId: id, counts: 8, facing: "front" }];
+  })).flat();
 }
 
 export type Grade = "perfect" | "good" | "miss" | "unseen";
@@ -42,8 +37,8 @@ function basePoints(verdict: Judged["verdict"]) {
 // `clock.beat0` is the performance.now() time of dance beat 0; it is read afresh each time
 // because a streamed song can stall. Without a baseline (no camera) the routine still plays
 // and every phrase is left unjudged.
-export function createGame(bpm: number, rounds: number, clock: { readonly beat0: number }, baseline: Baseline | null) {
-  const sequence = routine(rounds);
+export function createGame(bpm: number, rounds: number, clock: { readonly beat0: number }, baseline: Baseline | null, dance = defaultRoutine) {
+  const sequence = routine(rounds, dance);
   const counts = compileDance(sequence);
   const phrases = dancePhrases(sequence);
   const period = 60000 / bpm;
@@ -89,8 +84,8 @@ export function createGame(bpm: number, rounds: number, clock: { readonly beat0:
       const accuracyOf = (items: Judged[]) => items.length
         ? items.reduce((sum, r) => sum + basePoints(r.verdict), 0) / (1000 * items.length) : 0;
       const accuracy = accuracyOf(results.filter(r => r.grade !== "unseen"));
-      const steps = routineSteps.map((step, i) => {
-        const mine = results.filter(r => Math.floor(r.index % PHRASES_PER_ROUND / 2) === i && r.grade !== "unseen");
+      const steps = [...new Set(dance.steps)].map(step => {
+        const mine = results.filter(r => phrases[r.index].drill === step.id && r.grade !== "unseen");
         return { ...step, seen: mine.length, accuracy: accuracyOf(mine) };
       });
       return { score, bestCombo, tally, seen, accuracy,

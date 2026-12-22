@@ -4,7 +4,7 @@ import { createCharacterPicker } from "./characters";
 import { footNames, stepActions } from "./choreography";
 import { compileDance, sampleDance, type DanceCount } from "./dance-motion";
 import { demoJoints, lessons, type LessonId } from "./demo";
-import { routine, routineSteps } from "./game";
+import { routine } from "./game";
 import { createPlayMode } from "./play";
 import { COUNT_IN, createPractice } from "./practice";
 import { L, type Point } from "./retarget";
@@ -128,13 +128,12 @@ function setMode(next: typeof mode) {
     // Until a game starts the demo loops one round, so the routine can be previewed.
     speed = 1;
     buttons.speed.setAttribute("aria-pressed", "false");
-    setCounts(compileDance(routine(1)));
     playMode.enter();
   }
   if (!tracker) showMessage(idleMessage());
 }
 const idleMessage = () => mode === "play"
-  ? "카메라를 켜고 5가지 동작에 도전해요!"
+  ? null
   : "카메라를 켜고 세 번 연속 성공하면 도장을 받아요!";
 
 function idlePose() {
@@ -205,16 +204,19 @@ document.addEventListener("click", event => {
   const target = event.target as Element;
   if (!target.closest("#settings, #settingsPanel")) toggleSettings(false);
   if (!target.closest("#character, #characterPanel")) picker.close();
+  if (!target.closest("#routineBar, #routinePanel, #changeRoutine")) playMode.closeRoutines();
   if (!target.closest("#music, #musicPanel, #videoBox, #start") && !$("musicPanel").hidden) $("music").click();
 });
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
   toggleSettings(false);
   picker.close();
+  playMode.closeRoutines();
   if (!$("musicPanel").hidden) $("music").click();
 });
 
 const playMode = createPlayMode({
+  previewRoutine(dance) { setCounts(compileDance(routine(1, dance))); },
   async ensureCamera() {
     if (!tracker) await startCamera();
     return !!tracker;
@@ -393,7 +395,8 @@ function loop(now: number) {
       dot.classList.toggle("past", i < beat % 8);
     });
     document.body.dataset.pulse = String(beat % 2);
-    const nextStep = mode === "practice" ? lessons.find(l => l.id === lessonId)! : routineSteps[(chunk + 1) % routineSteps.length];
+    const steps = playMode.dance.steps;
+    const nextStep = mode === "practice" ? lessons.find(l => l.id === lessonId)! : steps[(chunk + 1) % steps.length];
     $("nextMove").textContent = game && (chunk + 1) * 8 >= total ? "마무리" : nextStep.name;
     if (mode === "play" && !game) playMode.preview(beat);
     const count = list[beat];

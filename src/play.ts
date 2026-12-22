@@ -1,7 +1,9 @@
 import type { DanceCount } from "./dance-motion";
 import { StartingPose, motionObservation, observe, type Baseline } from "./dance-recognition";
 import type { LessonId } from "./demo";
-import { PHRASES_PER_ROUND, createGame, routineSteps, type Game, type Judged } from "./game";
+import { PHRASES_PER_ROUND, createGame, type Game, type Judged } from "./game";
+import { defaultRoutine, type Routine } from "./routines";
+import { createRoutinePicker } from "./routine-picker";
 import {
   BUILT_IN_ROUNDS, builtInSeconds, loadBuiltIn, loadSong, play, playlist, saveSong, songTrack, tapTempo, videoSong,
   type Playback, type Selection, type Song, type Track,
@@ -15,6 +17,7 @@ import type { TrackFrame } from "./tracker";
 type Deps = {
   /** Turns the camera on if needed. Resolves false when there is no camera to use. */
   ensureCamera(): Promise<boolean>;
+  previewRoutine(dance: Routine): void;
   toPractice(id: LessonId): void;
 };
 type State = "idle" | "preparing" | "baseline" | "running" | "result";
@@ -52,6 +55,13 @@ export function createPlayMode(deps: Deps) {
     if (saved && /^\d{1,4}$/.test(saved)) player.value = saved;
   } catch { /* Scores still work until the page closes. */ }
   const scores = createHighScores(storage);
+  const dances = createRoutinePicker(storage, () => {
+    demoStart = performance.now();
+    deps.previewRoutine(dances.current);
+    setState("idle");
+  });
+  const scoreKey = (song: Selection | Song) =>
+    recordKey(player.value, song, dances.current === defaultRoutine ? "" : dances.current.key);
   const currentSong = () => useSong && song ? song : selected;
   const playerName = () => player.value ? player.value + "번" : "공용";
   let challenge = { key: "", player: "", best: 0 };
@@ -97,6 +107,7 @@ export function createPlayMode(deps: Deps) {
 
   // ---- flow -----------------------------------------------------------------
   async function start() {
+    dances.close();
     stopPreview();
     rewards.unlock();
     rewards.stop();
@@ -111,7 +122,7 @@ export function createPlayMode(deps: Deps) {
     }
     loading++;
     refreshMusic();
-    const key = recordKey(player.value, currentSong());
+    const key = scoreKey(currentSong());
     challenge = { key, player: playerName(), best: scores.best(key) };
     const mine = ++attempt;
     setState("preparing");
@@ -137,7 +148,7 @@ export function createPlayMode(deps: Deps) {
 
   function begin(baseline: Baseline | null) {
     playback = play(audio(), () => track!);
-    game = createGame(track!.bpm, track!.rounds, playback, baseline);
+    game = createGame(track!.bpm, track!.rounds, playback, baseline, dances.current);
     note = baseline ? null : "카메라 없이 따라 하기만 해요. 판정은 하지 않아요.";
     shownRound = shownPhrase = -1;
     score.textContent = "000000";
@@ -176,7 +187,7 @@ export function createPlayMode(deps: Deps) {
   // ---- lane, verdicts and score ---------------------------------------------
   function drawLane(roundIndex: number) {
     cells = [];
-    laneSteps.replaceChildren(...routineSteps.map(step => {
+    laneSteps.replaceChildren(...dances.current.steps.map(step => {
       const group = document.createElement("div"), name = document.createElement("b");
       name.textContent = step.name;
       group.append(name, ...step.halves.map(half => {
@@ -187,7 +198,7 @@ export function createPlayMode(deps: Deps) {
       }));
       return group;
     }));
-    round.textContent = roundIndex < 0 ? "안무 미리보기" : `ROUND  ${roundIndex + 1} / ${track!.rounds}`;
+    round.textContent = roundIndex < 0 ? "안무 미리보기" : `${dances.current.name} · ROUND ${roundIndex + 1} / ${track!.rounds}`;
   }
 
   function showJudged(judged: Judged) {
@@ -202,7 +213,7 @@ export function createPlayMode(deps: Deps) {
     }
     combo.textContent = String(judged.combo);
     $("bonus").textContent = judged.combo ? `다음 점수 +${Math.min(5, judged.combo) * 10}%` : "";
-    const slot = judged.index % PHRASES_PER_ROUND, step = routineSteps[Math.floor(slot / 2)];
+    const slot = judged.index % PHRASES_PER_ROUND, step = dances.current.steps[Math.floor(slot / 2)];
     popVerdict(verdict, verdictText[judged.verdict], judged.grade, {
       label: step.name + " · " + step.halves[slot % 2],
       earned: judged.earned, combo: judged.combo,
@@ -219,7 +230,7 @@ export function createPlayMode(deps: Deps) {
     const record = scores.finish(challenge.key, summary);
     const improved = record && summary.score > record.previous;
     const title = $("resultTitle"), detail = $("resultBest");
-    $("resultSong").textContent = `${challenge.player} · ${track!.name}`;
+    $("resultSong").textContent = `${challenge.player} · ${dances.current.name} · ${track!.name}`;
     title.textContent = improved ? (record.previous ? "신기록!" : "첫 기록 달성!") : "STAGE CLEAR";
     result.classList.toggle("personalBest", !!improved);
     detail.hidden = !record?.best;
@@ -248,8 +259,8 @@ export function createPlayMode(deps: Deps) {
       .sort((a, b) => a.accuracy - b.accuracy)[0];
     $("resultTip").textContent = !summary.seen
       ? "카메라가 동작을 보지 못했어요. 머리부터 발끝까지 보이게 서서 다시 해 봐요."
-      : weakest ? `${object(weakest.name)} 연습 모드에서 천천히 해 보면 좋아요.` : "다섯 동작을 모두 잘했어요!";
-    const target = weakest?.id ?? routineSteps[0].id;
+      : weakest ? `${object(weakest.name)} 연습 모드에서 천천히 해 보면 좋아요.` : "이번 안무를 잘 따라왔어요!";
+    const target = weakest?.id ?? dances.current.steps[0].id;
     const toPractice = $<HTMLButtonElement>("toPractice");
     toPractice.textContent = weakest ? `${weakest.name} 연습하러 가기` : "연습하러 가기";
     toPractice.onclick = () => { stop(); deps.toPractice(target); };
@@ -292,13 +303,13 @@ export function createPlayMode(deps: Deps) {
 
   function refreshBests() {
     const current = currentSong();
-    const target = scores.best(recordKey(player.value, current));
+    const target = scores.best(scoreKey(current));
     $("playerLabel").textContent = playerName();
     bestScore.classList.remove("passed");
     bestScore.textContent = bestLabel(target);
     $("songBest").textContent = `${playerName()} · ${bestLabel(target)}`;
     for (const { high, item } of choices) {
-      high.textContent = bestLabel(scores.best(recordKey(player.value, item)));
+      high.textContent = bestLabel(scores.best(scoreKey(item)));
     }
   }
 
@@ -480,15 +491,19 @@ export function createPlayMode(deps: Deps) {
 
   startButton.onclick = () => (state === "idle" || state === "result" ? void start() : stop());
   $("again").onclick = () => void start();
+  $("changeRoutine").onclick = () => { stop(); dances.open(); };
   refreshMusic();
   setState("idle");
 
   return {
     stop,
+    closeRoutines: dances.close,
+    get dance() { return dances.current; },
     /** Every judgement of the last finished game, for automated checks. */
     lastResults: () => lastResults,
     /** Leaving play mode: also closes the music panel and its preview. */
     leave() {
+      dances.close();
       stop();
       stopPreview();
       panel.hidden = true;
@@ -497,7 +512,11 @@ export function createPlayMode(deps: Deps) {
       musicButton.setAttribute("aria-expanded", "false");
     },
     /** Entering play mode: the chosen video's player comes back on screen. */
-    enter() { demoStart = performance.now(); refreshMusic(); },
+    enter() {
+      demoStart = performance.now();
+      deps.previewRoutine(dances.current);
+      refreshMusic();
+    },
     demoBeats(now: number) {
       const bpm = useSong && song ? (song.tuned ? song.bpm : 80) : selected.bpm;
       return (now - demoStart) * bpm / 60000;
