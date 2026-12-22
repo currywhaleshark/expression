@@ -2,6 +2,7 @@ import { startPoseRunner } from "./pose-runner";
 import type { PoseData } from "./pose-detector";
 import * as T from "three";
 import { OneEuro } from "./one-euro";
+import { bodySpan } from "./body-span";
 import {
   bodyVisible, facingCamera, feetVisible, focalPixels, freshMemory, imageMetrics, retarget, rootTravel, turnBetween,
   measureStep, tiltCorrection, trunkUp, type Calibration, type Point, type StepReading,
@@ -41,11 +42,11 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
   // A short step can peak between two frames on a tablet. Follow the ankle
   // difference faster than the torso without speeding up the entire skeleton.
   const liftFilter = new OneEuro(3.2, 1.5);
-  const travelFilters = [new OneEuro(0.9, 0.8), new OneEuro(0.5, 0.3)];
+  const travelFilters = [new OneEuro(0.9, 0.8), new OneEuro(0.7, 0.85)];
   const memory = freshMemory();
   const joints = emptyJoints();
   let calib: Calibration | null = null;
-  let samples: (StepReading & { hipX: number; invTorso: number; up: T.Vector3 })[] = [];
+  let samples: (StepReading & { hipX: number; invTorso: number; invSpan: number; up: T.Vector3 })[] = [];
   let stopped = false, callback: number | undefined, raf = 0;
   let lastMedia = -1, frameCount = 0, windowStart = performance.now(), lastStamp = 0;
   // The last landmarks that were believed, and how many frames in a row were not.
@@ -129,12 +130,13 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
     if (!calib) {
       if (step && facingCamera(world)) {
         const { hipX, torso } = imageMetrics(image, width, height);
-        samples.push({ hipX, invTorso: 1 / torso, up: trunkUp(world), ...step });
+        samples.push({ hipX, invTorso: 1 / torso, invSpan: 1 / Math.max(1, bodySpan(image) * height),
+          up: trunkUp(world), ...step });
       } else samples = [];
       if (samples.length >= CALIBRATION_FRAMES) {
-        const mean = (key: "hipX" | "invTorso" | keyof StepReading) => samples.reduce((s, v) => s + v[key], 0) / samples.length;
+        const mean = (key: "hipX" | "invTorso" | "invSpan" | keyof StepReading) => samples.reduce((s, v) => s + v[key], 0) / samples.length;
         const up = samples.reduce((sum, v) => sum.add(v.up), new T.Vector3());
-        calib = { hipX: mean("hipX"), invTorso: mean("invTorso"), focal: focalPixels(width), tilt: tiltCorrection(up),
+        calib = { hipX: mean("hipX"), invTorso: mean("invTorso"), invSpan: mean("invSpan"), focal: focalPixels(width), tilt: tiltCorrection(up),
           standing: {
             lift: T.MathUtils.clamp(mean("lift"), -0.035, 0.035),
             leftDepth: T.MathUtils.clamp(mean("leftDepth"), -0.22, 0.22),
@@ -142,7 +144,7 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
           } };
       }
     }
-    const root = calib ? rootTravel(image, width, height, calib) : { x: 0, z: 0 };
+    const root = calib ? rootTravel(image, width, height, calib, feet) : { x: 0, z: 0 };
     const travel = { x: travelFilters[0].filter(root.x, seconds), z: travelFilters[1].filter(root.z, seconds) };
     retarget(world, travel, memory, joints, calib?.tilt, 0.5,
       calib ? { lift: step?.lift, standing: calib.standing } : undefined);

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { bodySpan } from "./body-span";
 import {
   ANKLE_HEIGHT, FOREARM, SHIN, SHOULDER_RISE, THIGH, UPPER_ARM,
   emptyJoints, hipPoint, shoulderPoint, type Joints, type Side,
@@ -20,7 +21,7 @@ export function toCharacter(p: Point, out = new T.Vector3()) {
 }
 
 export type StepReading = { lift: number; leftDepth: number; rightDepth: number };
-export type Calibration = { hipX: number; invTorso: number; focal: number; tilt: T.Quaternion; standing: StepReading };
+export type Calibration = { hipX: number; invTorso: number; invSpan: number; focal: number; tilt: T.Quaternion; standing: StepReading };
 
 // Image metrics are in pixels so the camera's aspect ratio drops out.
 export function imageMetrics(image: Point[], width: number, height: number) {
@@ -28,7 +29,7 @@ export function imageMetrics(image: Point[], width: number, height: number) {
   const hipY = (image[23].y + image[24].y) / 2 * height;
   const shoulderX = (image[11].x + image[12].x) / 2 * width;
   const shoulderY = (image[11].y + image[12].y) / 2 * height;
-  return { hipX, torso: Math.hypot(shoulderX - hipX, shoulderY - hipY) };
+  return { hipX, torso: Math.max(1, Math.hypot(shoulderX - hipX, shoulderY - hipY)) };
 }
 
 // The pad's front camera is roughly 65 degrees wide. Only depth travel depends on it.
@@ -38,10 +39,20 @@ export function focalPixels(width: number, fieldOfView = 65 * Math.PI / 180) {
 
 // Root travel in character metres. The torso's pixel length converts pixels to metres,
 // so the student's real size cancels out; its change over time gives depth.
-export function rootTravel(image: Point[], width: number, height: number, calib: Calibration) {
+export function rootTravel(image: Point[], width: number, height: number, calib: Calibration, feet = feetVisible(image)) {
   const { hipX, torso } = imageMetrics(image, width, height);
   const x = (hipX - calib.hipX) * SHOULDER_RISE / torso;
-  const z = -calib.focal * SHOULDER_RISE * (1 / torso - calib.invTorso);
+  let z = calib.focal * SHOULDER_RISE * (calib.invTorso - 1 / torso);
+  // A few pixels of hip bob can cancel the entire first stride. Prefer the
+  // longer span, but limit its influence when bending down or losing a shoe.
+  const span = feet ? bodySpan(image) * height : 0;
+  if (span > torso && calib.invSpan > 0) {
+    const standingHeight = SHOULDER_RISE + THIGH + SHIN - 0.05;
+    const fromGround = calib.focal * standingHeight * (calib.invSpan - 1 / span);
+    z += 0.72 * T.MathUtils.clamp(fromGround - z, -0.3, 0.3);
+  }
+  // Make short steps readable without amplifying standing jitter or long walks.
+  z += Math.sign(z) * T.MathUtils.clamp((Math.abs(z) - 0.025) * 0.45, 0, 0.17);
   return { x: T.MathUtils.clamp(x, -2, 2), z: T.MathUtils.clamp(z, -1.6, 1.6) };
 }
 

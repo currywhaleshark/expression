@@ -115,7 +115,6 @@ export function createPlayMode(deps: Deps) {
     challenge = { key, player: playerName(), best: scores.best(key) };
     const mine = ++attempt;
     setState("preparing");
-    note = "음악과 카메라를 준비하고 있어요.";
     audio();
     try {
       const [chosen, camera] = await Promise.all([
@@ -125,7 +124,6 @@ export function createPlayMode(deps: Deps) {
       if (!camera) return begin(null);
       starting = new StartingPose();
       setState("baseline");
-      note = "정면을 보고 발을 조금 벌린 채 잠깐 멈춰 주세요.";
     } catch (error) {
       console.error(error);
       if (mine === attempt) {
@@ -509,9 +507,10 @@ export function createPlayMode(deps: Deps) {
       cells.forEach((cell, i) => cell.classList.toggle("now", i === Math.floor(beat / 4)));
     },
     /** Text for the message box, or undefined to leave it to the camera status. */
-    message: (): string | null | undefined =>
+    message: () =>
       state === "running" && playback?.blocked() ? "유튜브 영상의 재생 버튼을 눌러 주세요."
-        : state === "preparing" || state === "baseline" || (state === "running" && note) ? note : undefined,
+        : state === "running" && note ? note : undefined,
+    readyProgress: () => state === "baseline" ? starting.progress : null,
     /** Getting ready: the demo stands still in the starting pose. */
     waiting: () => state === "preparing" || state === "baseline",
     /** The routine and beat position while a game is on. */
@@ -524,8 +523,6 @@ export function createPlayMode(deps: Deps) {
       if (state === "running") return game!.addFrame(seen);
       const baseline = starting.add(seen);
       if (baseline) begin(baseline);
-      else if (starting.progress > 0) note = `좋아요, 그대로 멈춰 있어요. ${Math.round(starting.progress * 100)}%`;
-      else note = "정면을 보고 발을 조금 벌린 채 잠깐 멈춰 주세요.";
     },
     tick(now: number) {
       if (state !== "running" || !game) return;

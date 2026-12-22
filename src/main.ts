@@ -11,7 +11,8 @@ import { L, type Point } from "./retarget";
 import { emptyJoints, type Joints } from "./rig";
 import { createStage } from "./stage";
 import { createSyntheticCamera } from "./synthetic";
-import { startTracker, type TrackFrame, type TrackStatus, type Tracker } from "./tracker";
+import { startTracker, type TrackFrame, type Tracker } from "./tracker";
+import { createCameraGuide } from "./camera-guide";
 
 const BPM = 80;
 const params = new URLSearchParams(location.search);
@@ -39,6 +40,7 @@ const stage = createStage($("stage"), lite);
 const video = $<HTMLVideoElement>("video");
 const preview = $<HTMLCanvasElement>("preview");
 const message = $("message"), stats = $("stats"), dots = $("dots");
+const cameraGuide = createCameraGuide();
 const cueFoot = $("cueFoot"), cueAction = $("cueAction");
 const buttons = {
   speed: $<HTMLButtonElement>("speed"), sound: $<HTMLButtonElement>("sound"),
@@ -234,7 +236,7 @@ async function startCamera() {
   liteButton.disabled = true;
   rewards.unlock();
   buttons.camera.disabled = true;
-  showMessage("카메라와 자세 인식 모델을 준비하고 있어요.");
+  showMessage(null);
   let source: MediaStream | undefined;
   try {
     if (fake) source = fake.stream.clone();
@@ -262,7 +264,6 @@ async function startCamera() {
     buttons.camera.classList.add("live");
     buttons.recenter.disabled = false;
     buttons.camera.title = $("cameraText").textContent = "카메라 끄기";
-    showMessage("카메라 앞에 서 주세요.");
   } catch (error) {
     if (!tracker) {
       source?.getTracks().forEach(track => track.stop());
@@ -301,15 +302,6 @@ function showMessage(text: string | null) {
   if (message.hidden === Boolean(text)) message.hidden = !text;
   if (text && message.textContent !== text) message.textContent = text;
 }
-
-const statusText: Record<TrackStatus, string | null> = {
-  none: "카메라 앞에 서 주세요.",
-  many: "한 사람만 화면에 남아 주세요.",
-  partial: "어깨와 엉덩이가 보이도록 조금 물러서 주세요.",
-  feet: "발끝까지 화면에 들어오게 물러서 주세요.",
-  calibrating: "정면을 보고 잠깐 서 있어 주세요. 가운데 위치를 맞추고 있어요.",
-  ok: null,
-};
 
 // ---- camera preview ---------------------------------------------------------
 const bones: [number, number][] = [
@@ -422,10 +414,12 @@ function loop(now: number) {
       stage.me.character.setGhost(false);
     } else stage.me.character.setGhost(true);
   }
-  const fromGame = mode === "play" ? playMode.message()
-    : fresh ? practice.message(now, latest!.status === "ok") : undefined;
-  if (fromGame !== undefined) showMessage(fromGame);
-  else if (tracker) showMessage(fresh ? statusText[latest!.status] : "카메라 영상을 기다리고 있어요.");
+  const fromGame = mode === "play" ? playMode.message() : fresh ? practice.message(now) : undefined;
+  const progress = mode === "play" ? playMode.readyProgress() : practice.readyProgress();
+  const loading = starting || (waiting && progress === null);
+  const status = loading ? "loading" : !tracker ? null : fresh ? latest!.status : "loading";
+  cameraGuide(now, fromGame ? null : status, progress, loading || waiting);
+  if (fromGame || tracker || loading) showMessage(fromGame ?? null);
   else if (overridden) showMessage(idleMessage());
   overridden = fromGame !== undefined;
   stage.drawMe(myPose);

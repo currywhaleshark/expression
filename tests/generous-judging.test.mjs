@@ -17,12 +17,12 @@ const phrases = dancePhrases(routine(1));
 const base = { width: 0.4, left: -0.105, right: 0.105 };
 const period = 750;
 
-// Feed both halves of each step at 30 fps, including the surrounding routine.
-function check(step, expected, { size = 1, lift = 1, gap = 0, turnRate = 1, spread = [], still = false } = {}) {
+// Feed both halves of each step, including the surrounding routine.
+function check(step, expected, { size = 1, lift = 1, depth = 1, travel, fps = 30, gap = 0, turnRate = 1, spread = [], still = false } = {}) {
   for (const phrase of phrases.filter(p => p.drill === step)) {
     const frames = [];
-    for (let i = -15; i <= 124; i++) {
-      const t = i * 1000 / 30, beat = t / period;
+    for (let i = -Math.floor(fps / 2); i <= Math.ceil(4.15 * fps); i++) {
+      const t = i * 1000 / fps, beat = t / period;
       const p = sampleDance(counts, phrase.start + (still ? 0 : beat));
       let left = -p.left.x * size, right = -p.right.x * size;
       for (const [index, limit] of spread.entries()) {
@@ -35,9 +35,10 @@ function check(step, expected, { size = 1, lift = 1, gap = 0, turnRate = 1, spre
       const yaw = turnRate === 1 ? p.yaw :
         sampleDance(phrase.counts, beat * turnRate).yaw;
       const motion = {
-        left, right, yaw, depth: (p.right.z - p.left.z) / base.width,
+        left, right, yaw, depth: depth * (p.right.z - p.left.z) / base.width,
         lift: lift * (p.right.y - p.left.y) / base.width,
-        floorY: 0.8 + 0.05 * (p.left.z + p.right.z),
+        floorY: 0.8 + (travel ?? 1) * 0.05 * (p.left.z + p.right.z),
+        span: travel === undefined ? undefined : 0.4 + travel * 0.05 * p.center.z,
         bothFeet: true, anklesVisible: true, pivotFoot: true,
       };
       frames.push({ t, body: null, motion: Math.abs(t - 2 * period) < gap / 2 ? null : motion });
@@ -54,6 +55,24 @@ test("smaller or uneven steps can earn Good without changing perfects", () => {
   check("conga", "miss", { lift: 0 });
   check("pivot", "good", { turnRate: 1.6 });
   check("pivot", "miss", { turnRate: 0 });
+});
+
+test("short conga walks earn Good for travel with alternating landings or lifts", () => {
+  for (const fps of [4, 10, 30]) {
+    check("conga", "good", { depth: .12, lift: .03, travel: .6, fps });
+    check("conga", "good", { depth: .02, lift: .15, travel: .6, fps });
+  }
+  // When the second landing itself is missing, the remaining samples must
+  // still show a clear change of lead foot.
+  check("conga", "good", { depth: .25, lift: .03, travel: .6, gap: 610 });
+  check("conga", "unseen", { depth: .12, lift: .03, travel: .6, gap: 610 });
+});
+
+test("the low-lift fallback needs the right direction and alternating feet", () => {
+  check("conga", "miss", { depth: .12, lift: .03, travel: 0 });
+  check("conga", "miss", { depth: .12, lift: .03, travel: -.6 });
+  check("conga", "miss", { depth: 0, lift: 0, travel: .6 });
+  check("conga", "unseen", { depth: .12, lift: .03, travel: .6, gap: 1000 });
 });
 
 test("one crossing or two close approaches count if the rest of the step matches", () => {

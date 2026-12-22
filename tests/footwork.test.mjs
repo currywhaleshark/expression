@@ -4,10 +4,10 @@ import { registerHooks } from "node:module";
 
 const hooks = registerHooks({
   resolve(specifier, context, next) {
-    return next(specifier === "./rig" ? "./rig.ts" : specifier, context);
+    return next(/^\.\/[\w-]+$/.test(specifier) ? specifier + ".ts" : specifier, context);
   },
 });
-const { freshMemory, measureStep, retarget } = await import("../src/retarget.ts");
+const { freshMemory, measureStep, retarget, rootTravel } = await import("../src/retarget.ts");
 const { ANKLE_HEIGHT, THIGH, SHIN, hipPoint } = await import("../src/rig.ts");
 hooks.deregister();
 
@@ -26,6 +26,23 @@ function pose(leftLift = 0, rightLift = 0, scale = 1) {
 
 const standing = measureStep(pose());
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + " vs " + b);
+test("the planted ankle reveals a short walk even if the torso size stays constant", () => {
+  const image = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 1 }));
+  image[11].y = image[12].y = .35;
+  image[27].y = image[28].y = .75;
+  const cal = { hipX: 320, focal: 500, invTorso: 1 / 72, invSpan: 1 / 192 };
+  const z = () => rootTravel(image, 640, 480, cal).z;
+  close(z(), 0);
+  image[27].y = .62;
+  close(z(), 0);
+  image[28].y = .78;
+  assert.ok(z() > .15);
+  image[28].y = .72;
+  assert.ok(z() < -.15);
+  image[28].visibility = 0;
+  close(z(), 0);
+});
+
 function draw(world, lift, rest = standing) {
   const j = retarget(world, { x: 0, z: 0 }, freshMemory(), undefined, undefined, 0.5, { lift, standing: rest });
   close(Math.min(j.ankle.left.y, j.ankle.right.y), ANKLE_HEIGHT);

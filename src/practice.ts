@@ -50,7 +50,7 @@ export function createPractice(deps: Deps) {
   let cameraOn = false, baseline: Baseline | null = null, starting = new StartingPose();
   let origin = 0, period = 750, fullSpeed = true;
   let frames: Observation[] = [], next = 0, loop: PhraseResult["verdict"][] = [], streak = 0;
-  let note: string | null = null, flash: { text: string; until: number } | null = null;
+  let flash: { text: string; until: number } | null = null;
   let shownCount = 0, armed = 0, active = true;
   const log: { lesson: LessonId; phrase: number; verdict: PhraseResult["verdict"]; streak: number }[] = [];
 
@@ -116,7 +116,6 @@ export function createPractice(deps: Deps) {
   function dropBaseline() {
     baseline = null;
     starting = new StartingPose();
-    note = null;
     countdown.hidden = true;
     render();
   }
@@ -147,8 +146,9 @@ export function createPractice(deps: Deps) {
     /** Camera on but the dancer has not stood ready yet: the demo waits in the starting pose. */
     waiting: () => cameraOn && !baseline,
     /** Text for the message box, or undefined to leave it to the camera status. */
-    message(now: number, bodySeen: boolean): string | undefined {
-      if (cameraOn && !baseline) return bodySeen && note ? note : undefined;
+    readyProgress: () => cameraOn && !baseline ? starting.progress : null,
+    message(now: number): string | undefined {
+      if (cameraOn && !baseline) return undefined;
       if (flash && now < flash.until) return flash.text;
       return undefined;
     },
@@ -168,12 +168,9 @@ export function createPractice(deps: Deps) {
       const seen = { t: frame.time, body: observe(frame.people), motion: motionObservation(frame.people, frame.world) };
       // While dancing every frame counts, also one where a turn hides the feet for a moment.
       if (baseline) { frames.push(seen); return; }
-      if (frame.status !== "ok") { starting = new StartingPose(); note = null; return; }
+      if (frame.status !== "ok") { starting = new StartingPose(); return; }
       baseline = starting.add(seen);
-      if (baseline) { note = null; deps.restart(); }
-      else note = starting.progress > 0
-        ? `좋아요, 그대로 멈춰 있어요. ${Math.round(starting.progress * 100)}%`
-        : "정면을 보고 발을 조금 벌린 채 잠깐 멈추면 시작해요.";
+      if (baseline) deps.restart();
     },
     tick(now: number) {
       if (!baseline) return;

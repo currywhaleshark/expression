@@ -1,4 +1,5 @@
 import { libraries, type footNames } from "./choreography";
+import { bodySpan } from "./body-span";
 
 export type Drill = "stepTouch" | "grapevine";
 type Foot = keyof typeof footNames;
@@ -6,7 +7,7 @@ type Feet = Record<Foot, number>;
 type Landmark = { x: number; y: number; visibility?: number };
 export type Body = Feet & { width: number; hip: number; ankleY: number; heelSpread?: number };
 export type Motion = { left: number; right: number; depth: number; lift: number; yaw: number;
-  floorY:number; bothFeet: boolean; anklesVisible:boolean; pivotFoot: boolean };
+  floorY:number; span?:number; bothFeet: boolean; anklesVisible:boolean; pivotFoot: boolean };
 export type Observation = { t: number; body: Body | null; motion?: Motion | null };
 export function motionObservation(people: Landmark[][], world: (Landmark & { z: number })[][]): Motion | null {
   if (people.length !== 1 || world.length !== 1) return null;
@@ -19,7 +20,7 @@ export function motionObservation(people: Landmark[][], world: (Landmark & { z: 
   if (!(width > .12)) return null;
   return { left: -p[27].x, right: -p[28].x, depth:(w[27].z-w[28].z)/width,
     lift:(w[27].y-w[28].y)/width, yaw:Math.atan2(w[11].z-w[12].z,w[11].x-w[12].x),
-    floorY:(p[27].y+p[28].y)/2, bothFeet:[25,26,27,28].every(i=>visible(i)),
+    floorY:(p[27].y+p[28].y)/2, span:bodySpan(p), bothFeet:[25,26,27,28].every(i=>visible(i)),
     anklesVisible:visible(27) && visible(28),pivotFoot:visible(27) };
 }
 export type Baseline = Feet & { width: number };

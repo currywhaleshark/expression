@@ -123,7 +123,7 @@ h1 span { color:var(--cyan); }
 @keyframes ring { from { opacity:.85; scale:.95; } to { opacity:0; scale:1.17; } }
 @keyframes ringAlt { from { opacity:.85; scale:.95; } to { opacity:0; scale:1.17; } }
 .label {
-  position:absolute; left:var(--x); top:90%; min-width:5.2em;
+  position:absolute; left:var(--x); top:92.5%; min-width:5.2em;
   color:var(--light); font-size:clamp(16px,min(calc(2 * var(--sw)),calc(4.2 * var(--sh))),32px); font-weight:950; text-align:center;
   background:#0b0927e8; border:2px solid; border-radius:.4em; padding:.08em .85em;
   transform:translate(-50%,-50%) skew(-10deg); box-shadow:0 0 .65em color-mix(in srgb,var(--light) 35%,transparent);
@@ -180,6 +180,35 @@ body:not([data-state=idle]) #start::before { clip-path:none; height:.72em; backg
 }
 [data-state=idle][data-mode=play] .message { font-size:clamp(12px,min(calc(1.35 * var(--sw)),calc(3.4 * var(--sh))),24px); }
 [data-state=running] .message { top:76%; max-width:calc(39 * var(--sw)); font-size:clamp(12px,min(calc(1.4 * var(--sw)),calc(3.3 * var(--sh))),24px); }
+/* Camera instructions sit between the two dancers, clear of the lane and feet. */
+#cameraGuide {
+  --signal:var(--gold);
+  position:absolute; left:50%; top:52%; transform:translate(-50%,-50%);
+  display:grid; justify-items:center; pointer-events:none; color:var(--signal);
+  font-size:min(calc(3.4 * var(--sw)),calc(6.6 * var(--sh)));
+}
+#cameraGuide:is([data-cue=loading],[data-cue=calibrating],[data-cue=none]) { --signal:var(--cyan); }
+#cameraGuide[data-cue=hold] { --signal:#60ffba; }
+#cameraGuide svg {
+  width:4.5em; height:4.5em; border-radius:50%; background:#0c0c30;
+  box-shadow:0 0 0 .11em #100932,0 0 .85em #0c082d;
+}
+#cameraGuide[data-cue=hold] circle:first-child { stroke:#383966; }
+#cameraGuide b {
+  margin-top:-.12em; position:relative; padding:.1em .55em .16em; white-space:nowrap;
+  font-weight:1000; line-height:1.2; letter-spacing:-.05em; border-radius:.42em;
+  color:#100932; background:var(--signal); border:.1em solid; box-shadow:0 .1em #100932;
+}
+#cameraGuide.compact {
+  top:78%; display:flex; align-items:center;
+  font-size:min(calc(2.4 * var(--sw)),calc(4.5 * var(--sh)));
+}
+#cameraGuide.compact svg { width:3.15em; height:3.15em; z-index:1; }
+#cameraGuide.compact b { margin:0 0 0 -.45em; padding-left:.7em; }
+@container (aspect-ratio < 1) {
+  #cameraGuide { font-size:calc(4.4 * var(--sw)); }
+  #cameraGuide.compact { top:79%; font-size:calc(3.2 * var(--sw)); }
+}
 .arena:has(.panel:not([hidden])) .media:has(.videoBox[hidden]) .preview { visibility:hidden; }
 .preview { position:absolute; pointer-events:none; z-index:1; right:1.2vw; bottom:calc(var(--dock) + 2%); width:min(13vw,20vh); max-height:40%; border:2px solid #ff85cf; border-radius:12px; }
 .stats { font:14px/1.5 monospace; white-space:pre; }

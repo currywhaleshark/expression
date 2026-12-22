@@ -11,6 +11,52 @@
     <symbol id="playIcon" viewBox="0 0 24 24"><path d="M5 4Q5 1 8 3L21 11Q23 12 21 13L8 21Q5 23 5 20Z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="cameraIcon" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/></symbol>
     <symbol id="bolt" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M13 1h8l-7 9h7L6 24l4-11H3Z"/></symbol>
+    <symbol id="guide-loading" viewBox="0 0 100 100">
+      <g transform="translate(16 16) scale(2.83)" stroke-width="2.5"><use href="#cameraIcon" width="24" height="24"/></g>
+      <circle cx="39" cy="50" r="8" fill="white" stroke="none"/>
+    </symbol>
+    <path id="guide-frame" d="M33 22H22v12m45-12h11v12M22 66v12h11m45-12v12H67" stroke-width="6"/>
+    <g id="guide-person" stroke="white">
+      <circle cx="50" cy="28" r="9" fill="white" stroke="none"/>
+      <path d="M50 46v12m-8-11h16" stroke-width="14"/>
+      <path d="M32 56l9-11h18l9 11M45 55l-5 21m15-21 5 21" stroke-width="8"/>
+    </g>
+    <symbol id="guide-none" viewBox="0 0 100 100">
+      <use href="#guide-frame"/><use href="#guide-person"/>
+    </symbol>
+    <symbol id="guide-many" viewBox="0 0 100 100">
+      <g fill="white" stroke="none">
+        <circle cx="36" cy="36" r="13"/>
+        <path d="M15 64q0-11 16-11h10q16 0 16 11v7H19Z"/>
+      </g>
+      <path d="M61 38l12-10v42" stroke-width="10"/>
+    </symbol>
+    <symbol id="guide-partial" viewBox="0 0 100 100">
+      <use href="#guide-person" transform="translate(14 14) scale(.72)"/>
+      <path d="M23 23l13 13H23m13 0V23m41 0L64 36h13m-13 0V23M23 77l13-13H23m13 0v13m41 0L64 64h13m-13 0v13" stroke-width="5"/>
+    </symbol>
+    <g id="guide-sole" fill="white" stroke="none">
+      <path d="M28 56c-4-8-10-24 0-32 10-8 22 6 17 19l-3 13Z"/>
+      <path d="M28 61h15c4 20-17 21-15 0Z"/>
+    </g>
+    <symbol id="guide-feet" viewBox="0 0 100 100">
+      <g transform="translate(0 -3) scale(1 .86)">
+        <use href="#guide-sole"/><use href="#guide-sole" transform="translate(100 0) scale(-1 1)"/>
+      </g>
+      <path d="M33 71l17 11 17-11" stroke-width="8"/>
+    </symbol>
+    <symbol id="guide-calibrating" viewBox="0 0 100 100">
+      <use href="#guide-frame"/>
+      <circle cx="50" cy="50" r="24" stroke="white" stroke-width="5"/>
+      <path d="M42 43v3m16-3v3m-17 9q9 10 18 0" stroke-width="5"/>
+    </symbol>
+    <symbol id="guide-stance" viewBox="0 0 100 100">
+      <use href="#guide-person"/>
+      <path d="M33 67H18l6-6m-6 6 6 6m43-6h15l-6-6m6 6-6 6" stroke-width="5"/>
+    </symbol>
+    <symbol id="guide-hold" viewBox="0 0 100 100">
+      <path d="M31 52V32a5 5 0 0 1 10 0v13h2V23a5 5 0 0 1 10 0v22h2V27a5 5 0 0 1 10 0v20h2V36a5 5 0 0 1 10 0v21c0 16-10 25-23 25-12 0-18-6-24-14L19 53c-5-7 3-13 8-7Z" stroke="none" fill="white"/>
+    </symbol>
   </svg>
   <header class="bar">
     <h1 aria-label="라인댄스 따라 하기"><svg viewBox="0 0 40 32"><path d="M3 14v6m8-12v16M19 2v28M27 7v16m8-11v6" stroke-width="5"/></svg>LINE<span>DANCE</span></h1>
@@ -51,6 +97,14 @@
     </div>
     <button id="start" type="button" class="primary">게임 시작</button>
     <p id="message" class="message"></p>
+    <div id="cameraGuide" role="status" hidden>
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="47" fill="#0c0c30" stroke-width="5"/>
+        <circle id="guideProgress" cx="50" cy="50" r="47" pathLength="100" transform="rotate(-90 50 50)" stroke-width="5" stroke-dasharray="100" stroke-dashoffset="100"/>
+        <use id="guideIcon" width="100" height="100"/>
+      </svg>
+      <b id="guideLabel"></b>
+    </div>
     <div class="cue" aria-live="polite">
       <div class="current"><b id="cueFoot"></b><p id="cueAction"></p></div>
       <div id="dots" class="dots"></div>

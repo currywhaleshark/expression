@@ -40,9 +40,10 @@ export function judgePhrase(phrase: PracticePhrase, baseline: Baseline, frames: 
   const expected = match(false);
   // Keep strict timing, perfects and bonuses unchanged. A smaller or partly
   // obscured step can earn Good, never a perfect or an extra rhythm bonus.
-  if (drill !== "stepTouch" && (expected.verdict === "동작 다시 확인" || expected.verdict === "인식 불확실")) {
+  if (drill !== "stepTouch" && (expected.verdict === "동작 다시 확인" || expected.verdict === "인식 불확실" ||
+      (drill === "conga" && expected.verdict === "정지"))) {
     const retry = match(true);
-    if (retry.verdict === "반대 방향") return retry;
+    if (retry.verdict === "반대 방향" || retry.verdict === "동작 성공") return retry;
     if (["정박", "한 박 늦음", "박자 다시 확인", "리듬 성공", "교차 연습"].includes(retry.verdict)) {
       return { ...retry, verdict: "동작 성공" };
     }

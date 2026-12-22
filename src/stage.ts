@@ -53,10 +53,13 @@ function panel(shirtColor: number, coach = false) {
   const target = new T.Vector3(0, 0.90, 0);
   // The camera only drifts once the dancer leaves the middle, so travel stays visible.
   function follow(center: T.Vector3) {
-    const dx = center.x - target.x, dz = center.z - target.z;
+    const dx = center.x - target.x;
     const travel = T.MathUtils.clamp(camera.aspect - .38, .17, .55);
     if (Math.abs(dx) > travel) target.x += (dx - Math.sign(dx) * travel) * 0.25;
-    if (Math.abs(dz) > 0.6) target.z += (dz - Math.sign(dz) * 0.6) * 0.2;
+    // Leave the first strides visible. Return to the same view on the way
+    // back instead of keeping the offset from the farthest forward step.
+    const followZ = center.z - T.MathUtils.clamp(center.z, -0.8, 0.8);
+    target.z += (followZ - target.z) * 0.2;
     camera.position.set(target.x, 1.62, target.z + 5.4);
     camera.lookAt(target);
   }

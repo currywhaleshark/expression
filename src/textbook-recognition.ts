@@ -9,7 +9,7 @@ type Channel = "left" | "right" | "depth" | "lift" | "turn";
 const channels: Record<TextbookStep, Channel[]> = {
   conga: ["depth","lift"], crossPoint: ["left","right"], hully: ["left","right"], pivot: ["turn","lift"],
 };
-type Features = Record<Channel, number>;
+type Features = Record<Channel, number> & { span: number };
 const range = (a: number[]) => Math.max(...a) - Math.min(...a);
 
 // Compare the direction and shape independently of stride size. A constant channel
@@ -25,6 +25,30 @@ function similarity(a:number[], b:number[]) {
   return ab/Math.sqrt(aa*bb || 1);
 }
 function angle(value:number) { return Math.atan2(Math.sin(value),Math.cos(value)); }
+
+// Good only. Require travel toward/away from the lens AND alternating steps.
+// Average half-beat windows so a lifted foot or one noisy frame can't decide
+// direction. The fourth beat is a toe tap, not another full walking stride.
+function shortWalk(path: Features[], direction: number, firstRight: boolean) {
+  function average(key: "span" | "depth" | "lift", center: number) {
+    let total = 0;
+    for (let i = center - 2; i <= center + 2; i++) total += path[i][key];
+    return total / 5;
+  }
+  const start = average("span", 2), end = average("span", 30);
+  if (!(start > 0 && end > 0 && direction * (end - start) >= 0.04 * start)) return false;
+  const lead = firstRight ? 1 : -1;
+  function alternating(key: "depth" | "lift", first: number, sign: number, minimum: number) {
+    const middle = average(key, first + 8);
+    const outer = sign * average(key, first), last = sign * average(key, first + 16);
+    // A single peak on the middle beat is not three steps.
+    return Math.min(outer, last) - sign * middle >= minimum &&
+      Math.max(outer - sign * average(key, 2), last - sign * average(key, 30)) >= minimum * .25;
+  }
+  // Depth peaks at each landing, height midway through the step. Either
+  // can be unreliable on a front camera, especially with low foot lifts.
+  return alternating("depth", 8, lead * direction, .12) || alternating("lift", 4, lead, .07);
+}
 
 export function recognizeTextbook(step:TextbookStep, counts:DanceCount[], base:Baseline, frames:Observation[],
   start:number, period:number, relaxed = false): Recognition {
@@ -42,23 +66,28 @@ export function recognizeTextbook(step:TextbookStep, counts:DanceCount[], base:B
   });
   function features(m:Motion):Features {
     return {left:m.left/base.width,right:m.right/base.width,depth:m.depth,lift:m.lift,
-      turn:angle(m.yaw-heading)};
+      turn:angle(m.yaw-heading),span:m.span ?? 0};
   }
+  // A missed frame on a slow tablet can span most of one beat. Never
+  // interpolate across a full walking step, even on the Good-only retry.
+  const maxGap = !relaxed ? Math.min(.58,430/period) :
+    step === "conga" ? Math.min(.96,720/period) : Math.min(.82,580/period);
   function at(t:number) {
     let lo=0, hi=samples.length-1;
     while(hi-lo>1){const mid=(lo+hi)>>1;if(samples[mid].t<t)lo=mid;else hi=mid;}
     const a=samples[lo], b=samples[hi];
-    const maxGap = relaxed ? Math.min(.82, 580/period) : Math.min(.58,430/period);
     if (!a || !b || t<a.t-.13 || t>b.t+.13 || b.t-a.t>maxGap) return null;
     const fraction=Math.max(0,Math.min(1,(t-a.t)/(b.t-a.t||1)));
     const x=features(a), y=features(b);
-    for(const key of Object.keys(x) as Channel[]) x[key] += (key==="turn"?angle(y[key]-x[key]):y[key]-x[key])*fraction;
+    for(const key of Object.keys(x) as (keyof Features)[]) x[key] += (key==="turn"?angle(y[key]-x[key]):y[key]-x[key])*fraction;
     return x;
   }
   const core=times.map(at);
   if(core.some(x=>!x))return answer("인식 불확실");
-  if((Object.keys(target[0]) as Channel[]).every(key=>range(core.map(p=>p![key]))<.19))return answer("정지");
+  const still = (Object.keys(target[0]) as Channel[]).every(key=>range(core.map(p=>p![key]))<.19);
+  if(still && !(relaxed && step==="conga"))return answer("정지");
   let best=-Infinity, offset=0, visible=false;
+  let walkShift: number | undefined;
   for(let k=-4;k<=15;k++){
     const shift=k/10, path=times.map(t=>at(t+shift));
     if(path.some(x=>!x || axes.some(key=>!Number.isFinite(x[key]))))continue;
@@ -97,9 +126,11 @@ export function recognizeTextbook(step:TextbookStep, counts:DanceCount[], base:B
       const initial=samples.find(p=>p.t>=shift-.06);
       const final=samples.find(p=>p.t>=shift+3.94);
       const sign=counts[0].action==="forward"?1:-1;
-      if(!initial || !final || sign*(final.floorY-initial.floorY)/base.width<-.08 ||
-        range(observed.map(p=>(p.right+p.left)/2))>(relaxed ? .90 : .72) ||
+      if(range(observed.map(p=>(p.right+p.left)/2))>(relaxed ? .90 : .72) ||
         observed.filter(p=>p.right-p.left<-.08).length>4)continue;
+      if(relaxed && Math.abs(shift) <= .6 && (walkShift === undefined || Math.abs(shift) < Math.abs(walkShift))
+        && shortWalk(observed, sign, counts[0].foot === "right")) walkShift = shift;
+      if(still || !initial || !final || sign*(final.floorY-initial.floorY)/base.width<-.08)continue;
     }
     const scores=axes.map(key=>{
       if(step==="conga" && key==="depth"){
@@ -134,6 +165,8 @@ export function recognizeTextbook(step:TextbookStep, counts:DanceCount[], base:B
     if(score>best){best=score;offset=shift;}
   }
   if(!visible)return answer("인식 불확실");
+  if(walkShift !== undefined && best < .54)return answer("동작 성공", walkShift);
+  if(still)return answer("정지");
   if(best<(relaxed ? .54 : .62))return answer("동작 다시 확인");
   return answer(Math.abs(offset)<=.35?"정박":Math.abs(offset-1)<=.35?"한 박 늦음":"박자 다시 확인",offset);
 }
