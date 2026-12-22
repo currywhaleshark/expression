@@ -1,5 +1,7 @@
 import { libraries, type footNames } from "./choreography";
 import { bodySpan } from "./body-span";
+import type { LegView } from "./occlusion";
+import type { TrackFrame } from "./tracker";
 
 export type Drill = "stepTouch" | "grapevine";
 type Foot = keyof typeof footNames;
@@ -8,7 +10,12 @@ type Landmark = { x: number; y: number; visibility?: number };
 export type Body = Feet & { width: number; hip: number; ankleY: number; heelSpread?: number };
 export type Motion = { left: number; right: number; depth: number; lift: number; yaw: number;
   floorY:number; span?:number; bothFeet: boolean; anklesVisible:boolean; pivotFoot: boolean };
-export type Observation = { t: number; body: Body | null; motion?: Motion | null };
+export type Observation = { t: number; body: Body | null; motion?: Motion | null; view?: LegView; multiple?: boolean };
+
+export function readObservation(frame: TrackFrame): Observation {
+  return { t: frame.time, body: observe(frame.people), motion: motionObservation(frame.people, frame.world),
+    view: frame.view, multiple: frame.status === "many" };
+}
 export function motionObservation(people: Landmark[][], world: (Landmark & { z: number })[][]): Motion | null {
   if (people.length !== 1 || world.length !== 1) return null;
   const p = people[0], w = world[0];

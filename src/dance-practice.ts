@@ -3,6 +3,7 @@ import { compileDance, type DanceCount } from "./dance-motion";
 import { drills, recognize, type Baseline, type Drill, type Observation, type Verdict } from "./dance-recognition";
 import { isTextbookStep, recognizeTextbook, type TextbookStep } from "./textbook-recognition";
 import { recognizePivot } from "./pivot-recognition";
+import { matchesAtEdge } from "./edge-recognition";
 
 export type PracticePhrase = {
   start: number;
@@ -46,6 +47,9 @@ export function judgePhrase(phrase: PracticePhrase, baseline: Baseline, frames: 
     if (retry.verdict === "반대 방향" || retry.verdict === "동작 성공") return retry;
     if (["정박", "한 박 늦음", "박자 다시 확인", "리듬 성공", "교차 연습"].includes(retry.verdict)) {
       return { ...retry, verdict: "동작 성공" };
+    }
+    if (expected.verdict === "인식 불확실" && matchesAtEdge(phrase, baseline, frames, start, period)) {
+      return { verdict: "동작 성공", offsets: [] };
     }
   }
   if (isTextbookStep(drill) || expected.verdict !== "동작 다시 확인") return expected;

@@ -17,10 +17,13 @@ function similarity(a: number[], b: number[]) {
 // The textbook pivot: two quarter turns in four beats, so each phrase is a half turn.
 // Seen from behind, the pose model sometimes swaps left and right, which reads as a
 // half-turn jump. cos(2·turn) is the same either way: +1 facing front or back, -1 in profile.
-export function recognizePivot(counts: DanceCount[], frames: Observation[], start: number, period: number, relaxed = false): Recognition {
+export function recognizePivot(counts: DanceCount[], frames: Observation[], start: number, period: number, relaxed = false, useShoulders = false): Recognition {
   const answer = (verdict: Recognition["verdict"], timingShift?: number): Recognition => ({ verdict, offsets: [], timingShift });
   const heading = counts[0].fromYaw;
-  const samples = frames.flatMap(f => f.motion ? [{ t: (f.t - start) / period, turn: wrap(f.motion.yaw - heading) }] : []);
+  const samples = frames.flatMap(f => {
+    const yaw = f.motion?.yaw ?? (useShoulders ? f.view?.yaw : undefined);
+    return yaw === undefined ? [] : [{ t: (f.t - start) / period, turn: wrap(yaw - heading) }];
+  });
   const times = Array.from({ length: 33 }, (_, i) => i / 8);
   const target = times.map(t => wrap(sampleDance(counts, t).yaw - heading));
   const targetWide = target.map(turn => Math.cos(2 * turn));

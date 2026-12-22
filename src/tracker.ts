@@ -3,6 +3,7 @@ import type { PoseData } from "./pose-detector";
 import * as T from "three";
 import { OneEuro } from "./one-euro";
 import { bodySpan } from "./body-span";
+import { inFrame, legView, PoseBridge, type LegView } from "./occlusion";
 import {
   bodyVisible, facingCamera, feetVisible, focalPixels, freshMemory, imageMetrics, retarget, rootTravel, turnBetween,
   measureStep, tiltCorrection, trunkUp, type Calibration, type Point, type StepReading,
@@ -15,6 +16,7 @@ export type TrackFrame = {
   status: TrackStatus;
   image: Point[] | null;
   calibrated: boolean;
+  view?: LegView;
   /** When the frame was captured, on the performance.now() clock. */
   time: number;
   /** Unfiltered model output for every person seen: the judges read these. */
@@ -45,8 +47,11 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
   const travelFilters = [new OneEuro(0.9, 0.8), new OneEuro(0.7, 0.85)];
   const memory = freshMemory();
   const joints = emptyJoints();
+  const bridge = new PoseBridge();
+  let croppedSince: number | undefined;
+  let restKnee = 0;
   let calib: Calibration | null = null;
-  let samples: (StepReading & { hipX: number; invTorso: number; invSpan: number; up: T.Vector3 })[] = [];
+  let samples: (StepReading & { hipX: number; invTorso: number; invSpan: number; knee: number; up: T.Vector3 })[] = [];
   let stopped = false, callback: number | undefined, raf = 0;
   let lastMedia = -1, frameCount = 0, windowStart = performance.now(), lastStamp = 0;
   // The last landmarks that were believed, and how many frames in a row were not.
@@ -55,6 +60,10 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
   function recalibrate() {
     calib = null;
     samples = [];
+    trusted = null;
+    doubted = 0;
+    croppedSince = undefined;
+    bridge.reset();
     liftFilter.reset();
     travelFilters.forEach(f => f.reset());
   }
@@ -97,10 +106,17 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
     }
     const raw = { time, people: result.landmarks as Point[][], world: result.worldLandmarks as Point[][], calibrated: !!calib };
     const people = result.landmarks.length;
-    if (people === 0) return onFrame({ ...raw, joints: null, status: "none", image: null });
+    // Preserve the start of a dropout even when a new four-beat window begins.
+    croppedSince ??= time;
+    if (people === 0) return onFrame({ ...raw, joints: bridge.coast(time, joints), status: "none", image: null });
     const image = result.landmarks[0] as Point[];
-    if (people > 1) return onFrame({ ...raw, joints: null, status: "many", image });
-    if (!bodyVisible(image)) return onFrame({ ...raw, joints: null, status: "partial", image });
+    if (people > 1) {
+      bridge.reset();
+      return onFrame({ ...raw, joints: null, status: "many", image });
+    }
+    if (!bodyVisible(image) || ![11,12,23,24].every(i => inFrame(image[i]))) {
+      return onFrame({ ...raw, joints: bridge.coast(time, joints), status: "partial", image });
+    }
 
     const seconds = stamp / 1000;
     // Now and then the model swaps left and right for a frame, which reads as the body
@@ -115,26 +131,36 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
       doubted = 0;
       trusted = seen;
     }
-    const world = seen.map((p, i) => ({
-      x: worldFilters[i * 3].filter(p.x, seconds),
-      y: worldFilters[i * 3 + 1].filter(p.y, seconds),
-      z: worldFilters[i * 3 + 2].filter(p.z, seconds),
-      visibility: image[i].visibility ?? p.visibility,
-    }));
+    const world = seen.map((p, i) => {
+      // The model may still emit high-confidence coordinates outside the
+      // image. Don't let those pull a limb away or bias its return.
+      if (i >= 25 && (!inFrame(image[i]) || (image[i].visibility ?? 1) < .5)) {
+        for (let k = 0; k < 3; k++) worldFilters[i * 3 + k].reset();
+        return { ...p, visibility: 0 };
+      }
+      return {
+        x: worldFilters[i * 3].filter(p.x, seconds),
+        y: worldFilters[i * 3 + 1].filter(p.y, seconds),
+        z: worldFilters[i * 3 + 2].filter(p.z, seconds),
+        visibility: image[i].visibility ?? p.visibility,
+      };
+    });
     const width = video.videoWidth || 640, height = video.videoHeight || 480;
     const feet = feetVisible(image);
+    const view: LegView | undefined = legView(image, raw.world[0]);
+    if (view?.cropped) view.croppedSince = croppedSince;
+    else if (view || feet) croppedSince = undefined;
     const step = feet ? measureStep(seen) : null;
-    if (step) step.lift = liftFilter.filter(step.lift, seconds);
-    else liftFilter.reset();
 
     if (!calib) {
       if (step && facingCamera(world)) {
         const { hipX, torso } = imageMetrics(image, width, height);
         samples.push({ hipX, invTorso: 1 / torso, invSpan: 1 / Math.max(1, bodySpan(image) * height),
-          up: trunkUp(world), ...step });
+          knee: view?.knee ?? 0, up: trunkUp(world), ...step });
       } else samples = [];
       if (samples.length >= CALIBRATION_FRAMES) {
-        const mean = (key: "hipX" | "invTorso" | "invSpan" | keyof StepReading) => samples.reduce((s, v) => s + v[key], 0) / samples.length;
+        const mean = (key: Exclude<keyof typeof samples[number], "up">) => samples.reduce((s, v) => s + v[key], 0) / samples.length;
+        restKnee = mean("knee");
         const up = samples.reduce((sum, v) => sum.add(v.up), new T.Vector3());
         calib = { hipX: mean("hipX"), invTorso: mean("invTorso"), invSpan: mean("invSpan"), focal: focalPixels(width), tilt: tiltCorrection(up),
           standing: {
@@ -146,9 +172,13 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
     }
     const root = calib ? rootTravel(image, width, height, calib, feet) : { x: 0, z: 0 };
     const travel = { x: travelFilters[0].filter(root.x, seconds), z: travelFilters[1].filter(root.z, seconds) };
+    const lift = calib ? bridge.footLift(time, view, step ? step.lift - calib.standing.lift : undefined, restKnee) : undefined;
+    if (lift === undefined) liftFilter.reset();
     retarget(world, travel, memory, joints, calib?.tilt, 0.5,
-      calib ? { lift: step?.lift, standing: calib.standing } : undefined);
-    onFrame({ ...raw, joints, status: !feet ? "feet" : calib ? "ok" : "calibrating", image, calibrated: !!calib });
+      calib ? { lift: lift === undefined ? undefined : liftFilter.filter(lift, seconds) + calib.standing.lift,
+        standing: calib.standing } : undefined);
+    if (calib) bridge.remember(time, joints);
+    onFrame({ ...raw, joints, view, status: !feet ? "feet" : calib ? "ok" : "calibrating", image, calibrated: !!calib });
   }
 
   function onVideoFrame(now: number, metadata: VideoFrameCallbackMetadata) {

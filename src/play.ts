@@ -1,5 +1,5 @@
 import type { DanceCount } from "./dance-motion";
-import { StartingPose, motionObservation, observe, type Baseline } from "./dance-recognition";
+import { StartingPose, readObservation, type Baseline } from "./dance-recognition";
 import type { LessonId } from "./demo";
 import { PHRASES_PER_ROUND, createGame, type Game, type Judged } from "./game";
 import { defaultRoutine, type Routine } from "./routines";
@@ -538,7 +538,7 @@ export function createPlayMode(deps: Deps) {
     },
     onFrame(frame: TrackFrame) {
       if (state !== "baseline" && state !== "running") return;
-      const seen = { t: frame.time, body: observe(frame.people), motion: motionObservation(frame.people, frame.world) };
+      const seen = readObservation(frame);
       if (state === "running") return game!.addFrame(seen);
       const baseline = starting.add(seen);
       if (baseline) begin(baseline);

@@ -1,5 +1,5 @@
 import { dancePhrases, judgePhrase, type PhraseResult, type PracticePhrase } from "./dance-practice";
-import { StartingPose, motionObservation, observe, type Baseline, type Observation } from "./dance-recognition";
+import { StartingPose, readObservation, type Baseline, type Observation } from "./dance-recognition";
 import { lessons, type LessonId } from "./demo";
 import { gradeOf } from "./game";
 import type { TrackFrame } from "./tracker";
@@ -165,7 +165,7 @@ export function createPractice(deps: Deps) {
       if (!cameraOn) return;
       // "가운데 다시 맞추기" usually means someone new stepped in: take the ready pose again.
       if (!frame.calibrated && baseline) dropBaseline();
-      const seen = { t: frame.time, body: observe(frame.people), motion: motionObservation(frame.people, frame.world) };
+      const seen = readObservation(frame);
       // While dancing every frame counts, also one where a turn hides the feet for a moment.
       if (baseline) { frames.push(seen); return; }
       if (frame.status !== "ok") { starting = new StartingPose(); return; }
