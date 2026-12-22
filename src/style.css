@@ -296,6 +296,12 @@ body:not([data-state=idle]) #start::before { clip-path:none; height:.72em; backg
   .panel.music { padding:.65em; }
 }
 .panel.settings { width:min(25em,94%); }
+#lite { width:100%; justify-content:space-between; }
+#lite::after { content:"꺼짐"; }
+#lite[aria-pressed=true]::after { content:"켜짐"; }
+#liteHint { margin:.45em 0; line-height:1.4; }
+.settings .stats { margin:.6em 0 0; }
+body.lite .platform::after { display:none; }
 .panel.characters { width:min(46rem,96%); }
 .panel .head { justify-content:space-between; margin-top:0; color:var(--cyan); }
 .panel .head b { font-size:1.25em; }

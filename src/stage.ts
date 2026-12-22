@@ -64,11 +64,11 @@ function panel(shirtColor: number, coach = false) {
   return { scene, camera, character, follow, setBody };
 }
 
-export function createStage(host: HTMLElement) {
+export function createStage(host: HTMLElement, lite = false) {
   paintBackdrop(host.querySelector<HTMLCanvasElement>("#backdrop")!);
-  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+  const renderer = new T.WebGLRenderer({ antialias: !lite, alpha: true });
   const displayRatio = Math.min(window.devicePixelRatio, 1.5);
-  renderer.setPixelRatio(displayRatio);
+  let tracking = false;
   renderer.setScissorTest(true);
   host.appendChild(renderer.domElement);
   const demo = panel(0x167d79, true);
@@ -78,9 +78,16 @@ export function createStage(host: HTMLElement) {
   // The beat indicators change every frame. Reading layout after those writes
   // would force the browser to recalculate styles before drawing the stage.
   let width = host.clientWidth, height = host.clientHeight;
+  function updateResolution() {
+    const normal = tracking ? Math.min(displayRatio, 1) : displayRatio;
+    const ratio = lite ? Math.min(0.75, 840 / Math.max(width, height, 1)) : normal;
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+  }
+  updateResolution();
   new ResizeObserver(() => {
     width = host.clientWidth;
     height = host.clientHeight;
+    updateResolution();
   }).observe(host);
 
   function render() {
@@ -106,7 +113,8 @@ export function createStage(host: HTMLElement) {
   return {
     demo, me, render,
     // Leave the score and other DOM text at native resolution.
-    setTracking(on: boolean) { renderer.setPixelRatio(on ? Math.min(displayRatio, 1) : displayRatio); },
+    setTracking(on: boolean) { tracking = on; updateResolution(); },
+    setLite(on: boolean) { lite = on; updateResolution(); },
     drawDemo(j: Joints) { demo.character.draw(j); demo.follow(j.pelvis); },
     drawMe(j: Joints) { me.character.draw(j); me.follow(j.pelvis); },
     /** Gives "me" another body. The demo keeps the built-in one. */

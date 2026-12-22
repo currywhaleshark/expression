@@ -24,7 +24,18 @@ const nextFrame = (run: FrameRequestCallback) =>
   onTimers ? window.setTimeout(() => run(performance.now()), 16) : requestAnimationFrame(run);
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
 
-const stage = createStage($("stage"));
+const liteKey = "line-dance-lite";
+function initialLite() {
+  if (params.has("lite")) return params.get("lite") === "1";
+  try {
+    const saved = localStorage.getItem(liteKey);
+    if (saved !== null) return saved === "1";
+  } catch { /* Private browsing may block preferences. */ }
+  return /\bSM-P610\b/i.test(navigator.userAgent);
+}
+let lite = initialLite();
+const preferCpu = () => params.has("cpu") ? params.get("cpu") === "1" : lite;
+const stage = createStage($("stage"), lite);
 const video = $<HTMLVideoElement>("video");
 const preview = $<HTMLCanvasElement>("preview");
 const message = $("message"), stats = $("stats"), dots = $("dots");
@@ -156,6 +167,28 @@ buttons.camera.onclick = () => (tracker ? stopCamera() : void startCamera());
 buttons.practice.onclick = () => { if (mode !== "practice") setMode("practice"); };
 buttons.play.onclick = () => { if (mode !== "play") setMode("play"); };
 const settings = $("settings"), settingsPanel = $("settingsPanel");
+const liteButton = $<HTMLButtonElement>("lite");
+function showLite() {
+  document.body.classList.toggle("lite", lite);
+  liteButton.setAttribute("aria-pressed", String(lite));
+  const restart = tracker && preferCpu() && tracker.stats.delegate !== "CPU";
+  $("liteHint").textContent = (restart ? "카메라를 다시 켜면 CPU로 바뀝니다. " : "") +
+    (lite ? "한 명만 인식해요. 카메라에는 혼자 서 주세요." : "화면이 끊기면 켜 보세요. 한 명만 인식해요.");
+}
+showLite();
+liteButton.onclick = () => {
+  lite = !lite;
+  stage.setLite(lite);
+  tracker?.setLite(lite);
+  showLite();
+  try { localStorage.setItem(liteKey, lite ? "1" : "0"); } catch { /* Use for this visit. */ }
+  if (params.has("lite")) {
+    params.delete("lite");
+    const url = new URL(location.href);
+    url.searchParams.delete("lite");
+    history.replaceState(history.state, "", url);
+  }
+};
 function toggleSettings(open: boolean) {
   settingsPanel.hidden = !open;
   settings.setAttribute("aria-expanded", String(open));
@@ -198,6 +231,7 @@ const practice = createPractice({
 async function startCamera() {
   if (starting) return;
   starting = true;
+  liteButton.disabled = true;
   rewards.unlock();
   buttons.camera.disabled = true;
   showMessage("카메라와 자세 인식 모델을 준비하고 있어요.");
@@ -207,20 +241,21 @@ async function startCamera() {
     else {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("이 주소에서는 카메라를 쓸 수 없어요. HTTPS 주소로 열어 주세요.");
       source = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false,
+        video: { facingMode: "user", width: { ideal: lite ? 480 : 640 }, height: { ideal: lite ? 360 : 480 },
+          frameRate: { ideal: lite ? 20 : 30 } }, audio: false,
       });
     }
     let lastPreview = -Infinity;
     tracker = await startTracker(video, source, frame => {
       latest = frame;
       lastFrameAt = performance.now();
-      if (lastFrameAt - lastPreview >= 60) {
+      if (lastFrameAt - lastPreview >= (lite ? 150 : 60)) {
         drawPreview(frame.image);
         lastPreview = lastFrameAt;
       }
       if (mode === "play") playMode.onFrame(frame);
       else practice.onFrame(frame);
-    }, params.get("cpu") === "1", onTimers);
+    }, preferCpu(), onTimers, lite);
     stage.setTracking(true);
     practice.camera(true);
     preview.hidden = false;
@@ -238,6 +273,8 @@ async function startCamera() {
       name === "NotFoundError" ? "카메라를 찾지 못했어요." : (error as Error).message || "카메라를 켜지 못했어요.");
   } finally {
     starting = false;
+    liteButton.disabled = false;
+    showLite();
     buttons.camera.disabled = false;
   }
 }
@@ -246,6 +283,7 @@ function stopCamera() {
   if (mode === "play" && document.body.dataset.state !== "result") playMode.stop();
   tracker?.stop();
   tracker = null;
+  showLite();
   stage.setTracking(false);
   latest = null;
   practice.camera(false);
@@ -329,8 +367,14 @@ function followPose(from: Joints, to: Joints, amount: number) {
   }
 }
 
-let lastStats = 0, renderFrames = 0, renderFps = 0, lastPoseDraw = 0;
+let lastStats = 0, renderFrames = 0, renderFps = 0, lastPoseDraw = 0, nextRender = 0;
 function loop(now: number) {
+  // Reserve GPU time for the pose model. Beat and judgement times still come
+  // from the music clock and camera timestamps, independently of screen fps.
+  if (lite) {
+    if (now + 1 < nextRender) { nextFrame(loop); return; }
+    nextRender = Math.max(now - 12, nextRender) + 1000 / 30;
+  } else nextRender = 0;
   // A game runs on the music's clock; otherwise the lesson or routine preview loops.
   const game = mode === "play" ? playMode.running(now) : null;
   const list = game?.counts ?? counts, total = list.length;

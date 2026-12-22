@@ -29,13 +29,13 @@ const MAX_TURN_PER_FRAME = 60 * Math.PI / 180;
 const MAX_DOUBTED = 8;
 
 export async function startTracker(video: HTMLVideoElement, source: MediaStream,
-  onFrame: (frame: TrackFrame) => void, preferCpu = false, poll = false) {
+  onFrame: (frame: TrackFrame) => void, preferCpu = false, poll = false, lite = false) {
   video.srcObject = source;
   video.muted = true;
   video.playsInline = true;
   await video.play();
 
-  let runner = await startPoseRunner(preferCpu);
+  let runner = await startPoseRunner(preferCpu, lite);
   const stats: TrackerStats = { poseFps: 0, inferenceMs: 0, delegate: runner.delegate, threaded: runner.threaded };
   const worldFilters = Array.from({ length: 33 * 3 }, () => new OneEuro(1.4, 0.6));
   const travelFilters = [new OneEuro(0.9, 0.8), new OneEuro(0.5, 0.3)];
@@ -58,7 +58,7 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
   async function analyse(now: number, time = now) {
     // Skip stale frames instead of queuing work behind a slow inference.
     // Bound the local fallback even if the first (warm-up) frame took seconds.
-    const interval = runner.threaded ? 24 : Math.min(125, Math.max(60, stats.inferenceMs + 16));
+    const interval = runner.threaded ? (lite ? 48 : 24) : Math.min(125, Math.max(60, stats.inferenceMs + 16));
     if (busy || now - lastStamp < interval) return;
     busy = true;
     const stamp = Math.max(now, lastStamp + 1);
@@ -66,12 +66,12 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
     const began = performance.now();
     let result: PoseData;
     try {
-      result = await runner.detect(video, stamp);
+      result = await runner.detect(video, stamp, lite);
     } catch (error) {
       if (stopped) return;
       if (!runner.threaded) throw error;
       console.warn("Pose frame transfer failed, using local detection", error);
-      const fallback = await startPoseRunner(preferCpu, false);
+      const fallback = await startPoseRunner(preferCpu, lite, false);
       if (stopped) { fallback.close(); return; }
       runner.close();
       runner = fallback;
@@ -161,6 +161,7 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
   return {
     stats,
     recalibrate,
+    setLite(on: boolean) { lite = on; },
     stop() {
       stopped = true;
       if (callback !== undefined) video.cancelVideoFrameCallback(callback);
