@@ -19,7 +19,8 @@ export function toCharacter(p: Point, out = new T.Vector3()) {
   return out.set(p.x, -p.y, -p.z);
 }
 
-export type Calibration = { hipX: number; invTorso: number; focal: number; tilt: T.Quaternion };
+export type StepReading = { lift: number; leftDepth: number; rightDepth: number };
+export type Calibration = { hipX: number; invTorso: number; focal: number; tilt: T.Quaternion; standing: StepReading };
 
 // Image metrics are in pixels so the camera's aspect ratio drops out.
 export function imageMetrics(image: Point[], width: number, height: number) {
@@ -83,10 +84,62 @@ export function trunkUp(world: Point[], out = new T.Vector3()) {
   return out.subVectors(shoulder, hip).normalize();
 }
 
+// Signed ankle height difference in character metres. Using the full measured
+// leg length keeps a short dancer's step visible without scaling the whole body.
+export function measureStep(world: Point[]): StepReading {
+  const length = (i: number, j: number) => toCharacter(world[i], a).distanceTo(toCharacter(world[j], b));
+  const legs = (length(23, 25) + length(25, 27) + length(24, 26) + length(26, 28)) / 2;
+  const scale = T.MathUtils.clamp((THIGH + SHIN) / legs, 0.85, 1.35);
+  return {
+    lift: (world[L.ankle.right].y - world[L.ankle.left].y) * scale,
+    leftDepth: (world[L.hip.left].z - world[L.ankle.left].z) * scale,
+    rightDepth: (world[L.hip.right].z - world[L.ankle.right].z) * scale,
+  };
+}
+
+// Normalising each leg bone separately loses much of a short walking step.
+// Keep the lateral stride and bend the knees to reach the measured heights.
+function matchStep(j: Joints, lift: number, standing: StepReading) {
+  const sides = ["left", "right"] as const;
+  const hips = { left: hipPoint(j, "left"), right: hipPoint(j, "right") };
+  const axis = new T.Vector3(), bend = new T.Vector3();
+  const forward = new T.Vector3().crossVectors(j.left, j.up).normalize();
+  // A low or high camera can put both ankles behind the hips at rest.
+  // Fade out this front-view correction when turning into a pivot.
+  const facing = Math.max(0, forward.z) ** 2;
+  const reach = THIGH + SHIN;
+  const height = (side: Side) => Math.max(0, side === "left" ? lift : -lift);
+  let floor = Math.min(j.ankle.left.y, j.ankle.right.y);
+  for (const side of sides) {
+    const foot = j.ankle[side], hip = hips[side];
+    const depth = side === "left" ? standing.leftDepth : standing.rightDepth;
+    const maxDepth = Math.sqrt(Math.max(0, reach ** 2 - (foot.x - hip.x) ** 2));
+    foot.z = hip.z + T.MathUtils.clamp(foot.z - hip.z - depth * facing, -maxDepth, maxDepth);
+    const horizontalSq = (foot.x - hip.x) ** 2 + (foot.z - hip.z) ** 2;
+    const vertical = Math.sqrt(Math.max(0, reach ** 2 - horizontalSq));
+    floor = Math.max(floor, hip.y - vertical - height(side));
+  }
+  for (const side of sides) {
+    const foot = j.ankle[side], knee = j.knee[side], hip = hips[side];
+    foot.y = floor + height(side);
+    axis.subVectors(foot, hip);
+    const distance = axis.length();
+    if (distance < 1e-5) continue;
+    axis.divideScalar(distance);
+    // Keep the tracked knee direction, with a forward bias near full extension.
+    bend.subVectors(knee, hip).projectOnPlane(axis);
+    if (bend.dot(forward) < 0) bend.set(0, 0, 0);
+    bend.addScaledVector(forward, 0.08).projectOnPlane(axis).normalize();
+    const along = (THIGH ** 2 - SHIN ** 2 + distance ** 2) / (2 * distance);
+    knee.copy(hip).addScaledVector(axis, along).addScaledVector(bend, Math.sqrt(Math.max(0, THIGH ** 2 - along ** 2)));
+  }
+}
+
 // Bone directions come from the camera; bone lengths stay the character's own.
 // The lower foot is then put on the floor, so lifts and pivots read naturally.
 export function retarget(world: Point[], travel: { x: number; z: number }, memory: Memory,
-  out: Joints = emptyJoints(), correction: T.Quaternion = new T.Quaternion(), minVisibility = 0.5) {
+  out: Joints = emptyJoints(), correction: T.Quaternion = new T.Quaternion(), minVisibility = 0.5,
+  step?: { lift?: number; standing: StepReading }) {
   tilt = correction;
   const hipL = corrected(world[L.hip.left], tilt), hipR = corrected(world[L.hip.right], tilt);
   const shoulderMid = corrected(world[L.shoulder.left], tilt).add(corrected(world[L.shoulder.right], tilt)).multiplyScalar(0.5);
@@ -127,6 +180,18 @@ export function retarget(world: Point[], travel: { x: number; z: number }, memor
     }
   }
 
+  if (step) {
+    // When an ankle disappears use the last trusted bone directions, but
+    // keep the depth correction so the shoe doesn't jump towards the camera.
+    let lift = out.ankle.left.y - out.ankle.right.y;
+    if (step.lift !== undefined && Number.isFinite(step.lift)) {
+      const delta = step.lift - step.standing.lift;
+      // Suppress standing jitter without exaggerating large lifts.
+      const amount = Math.max(0, Math.abs(delta) - 0.016);
+      lift = Math.sign(delta) * Math.min(0.55, amount + Math.min(0.01, amount * 0.2));
+    }
+    matchStep(out, lift, step.standing);
+  }
   const lowest = Math.min(out.ankle.left.y, out.ankle.right.y) - ANKLE_HEIGHT;
   const shift = new T.Vector3(travel.x, -lowest, travel.z);
   for (const point of [out.pelvis, out.knee.left, out.knee.right, out.ankle.left, out.ankle.right,

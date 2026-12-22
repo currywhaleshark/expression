@@ -4,7 +4,7 @@ import * as T from "three";
 import { OneEuro } from "./one-euro";
 import {
   bodyVisible, facingCamera, feetVisible, focalPixels, freshMemory, imageMetrics, retarget, rootTravel, turnBetween,
-  tiltCorrection, trunkUp, type Calibration, type Point,
+  measureStep, tiltCorrection, trunkUp, type Calibration, type Point, type StepReading,
 } from "./retarget";
 import { emptyJoints, type Joints } from "./rig";
 
@@ -38,11 +38,14 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
   let runner = await startPoseRunner(preferCpu, lite);
   const stats: TrackerStats = { poseFps: 0, inferenceMs: 0, delegate: runner.delegate, threaded: runner.threaded };
   const worldFilters = Array.from({ length: 33 * 3 }, () => new OneEuro(1.4, 0.6));
+  // A short step can peak between two frames on a tablet. Follow the ankle
+  // difference faster than the torso without speeding up the entire skeleton.
+  const liftFilter = new OneEuro(3.2, 1.5);
   const travelFilters = [new OneEuro(0.9, 0.8), new OneEuro(0.5, 0.3)];
   const memory = freshMemory();
   const joints = emptyJoints();
   let calib: Calibration | null = null;
-  let samples: { hipX: number; invTorso: number; up: T.Vector3 }[] = [];
+  let samples: (StepReading & { hipX: number; invTorso: number; up: T.Vector3 })[] = [];
   let stopped = false, callback: number | undefined, raf = 0;
   let lastMedia = -1, frameCount = 0, windowStart = performance.now(), lastStamp = 0;
   // The last landmarks that were believed, and how many frames in a row were not.
@@ -51,6 +54,7 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
   function recalibrate() {
     calib = null;
     samples = [];
+    liftFilter.reset();
     travelFilters.forEach(f => f.reset());
   }
 
@@ -118,21 +122,30 @@ export async function startTracker(video: HTMLVideoElement, source: MediaStream,
     }));
     const width = video.videoWidth || 640, height = video.videoHeight || 480;
     const feet = feetVisible(image);
+    const step = feet ? measureStep(seen) : null;
+    if (step) step.lift = liftFilter.filter(step.lift, seconds);
+    else liftFilter.reset();
 
     if (!calib) {
-      if (feet && facingCamera(world)) {
+      if (step && facingCamera(world)) {
         const { hipX, torso } = imageMetrics(image, width, height);
-        samples.push({ hipX, invTorso: 1 / torso, up: trunkUp(world) });
+        samples.push({ hipX, invTorso: 1 / torso, up: trunkUp(world), ...step });
       } else samples = [];
       if (samples.length >= CALIBRATION_FRAMES) {
-        const mean = (key: "hipX" | "invTorso") => samples.reduce((s, v) => s + v[key], 0) / samples.length;
+        const mean = (key: "hipX" | "invTorso" | keyof StepReading) => samples.reduce((s, v) => s + v[key], 0) / samples.length;
         const up = samples.reduce((sum, v) => sum.add(v.up), new T.Vector3());
-        calib = { hipX: mean("hipX"), invTorso: mean("invTorso"), focal: focalPixels(width), tilt: tiltCorrection(up) };
+        calib = { hipX: mean("hipX"), invTorso: mean("invTorso"), focal: focalPixels(width), tilt: tiltCorrection(up),
+          standing: {
+            lift: T.MathUtils.clamp(mean("lift"), -0.035, 0.035),
+            leftDepth: T.MathUtils.clamp(mean("leftDepth"), -0.22, 0.22),
+            rightDepth: T.MathUtils.clamp(mean("rightDepth"), -0.22, 0.22),
+          } };
       }
     }
     const root = calib ? rootTravel(image, width, height, calib) : { x: 0, z: 0 };
     const travel = { x: travelFilters[0].filter(root.x, seconds), z: travelFilters[1].filter(root.z, seconds) };
-    retarget(world, travel, memory, joints, calib?.tilt);
+    retarget(world, travel, memory, joints, calib?.tilt, 0.5,
+      calib ? { lift: step?.lift, standing: calib.standing } : undefined);
     onFrame({ ...raw, joints, status: !feet ? "feet" : calib ? "ok" : "calibrating", image, calibrated: !!calib });
   }
 
