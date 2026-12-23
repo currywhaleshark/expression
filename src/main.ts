@@ -50,7 +50,7 @@ const cueFoot = $("cueFoot"), cueAction = $("cueAction");
 const buttons = {
   speed: $<HTMLButtonElement>("speed"), sound: $<HTMLButtonElement>("sound"),
   mirror: $<HTMLButtonElement>("mirror"), recenter: $<HTMLButtonElement>("recenter"),
-  camera: $<HTMLButtonElement>("camera"),
+  camera: $<HTMLButtonElement>("camera"), watch: $<HTMLButtonElement>("watch"),
   practice: $<HTMLButtonElement>("modePractice"), play: $<HTMLButtonElement>("modePlay"),
 };
 
@@ -58,6 +58,7 @@ let mode: "practice" | "play" = "play";
 let lessonId: LessonId = "conga";
 let counts: DanceCount[] = [];
 let clockStart = performance.now(), clockOffset = 0, speed = 1;
+let watching = false;
 let mirrored = true, sound = false, audio: AudioContext | null = null;
 let tracker: Tracker | null = null, starting = false;
 let latest: TrackFrame | null = null, lastFrameAt = 0;
@@ -117,7 +118,20 @@ function showDots(list: DanceCount[], chunk: number) {
   }));
 }
 
+// Practice: the demo dancer alone and large. Judging waits until the class dances again.
+function setWatching(on: boolean) {
+  if (watching === on) return;
+  watching = on;
+  document.body.classList.toggle("watching", on);
+  buttons.watch.textContent = on ? "시범 닫기" : "시범 보기";
+  stage.setSolo(on);
+  practice.pause(on);
+  if (!on && practice.judging()) restartClock(COUNT_IN);
+  if (!tracker) showMessage(idleMessage());
+}
+
 function setMode(next: typeof mode) {
+  setWatching(false);
   rewards.stop();
   if (mode === "play") playMode.leave();
   else practice.leave();
@@ -125,7 +139,7 @@ function setMode(next: typeof mode) {
   document.body.dataset.mode = next;
   buttons.practice.setAttribute("aria-pressed", String(next === "practice"));
   buttons.play.setAttribute("aria-pressed", String(next === "play"));
-  nav.hidden = buttons.speed.hidden = buttons.sound.hidden = next === "play";
+  nav.hidden = buttons.speed.hidden = buttons.sound.hidden = buttons.watch.hidden = next === "play";
   $("music").hidden = next === "practice";
   buttons.camera.classList.toggle("primary", next === "practice");
   if (next === "practice") { practice.enter(); selectLesson(lessonId); }
@@ -137,7 +151,7 @@ function setMode(next: typeof mode) {
   }
   if (!tracker) showMessage(idleMessage());
 }
-const idleMessage = () => mode === "play"
+const idleMessage = () => mode === "play" || watching
   ? null
   : "카메라를 켜고 세 번 연속 성공하면 도장을 받아요!";
 
@@ -171,6 +185,7 @@ buttons.mirror.onclick = () => {
 };
 buttons.recenter.onclick = () => tracker?.recalibrate();
 buttons.camera.onclick = () => (tracker ? stopCamera() : void startCamera());
+buttons.watch.onclick = () => setWatching(!watching);
 buttons.practice.onclick = () => { if (mode !== "practice") setMode("practice"); };
 buttons.play.onclick = () => { if (mode !== "play") setMode("play"); };
 const settings = $("settings"), settingsPanel = $("settingsPanel");
@@ -215,6 +230,7 @@ document.addEventListener("click", event => {
 });
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
+  setWatching(false);
   toggleSettings(false);
   picker.close();
   playMode.closeRoutines();
@@ -241,6 +257,7 @@ const practice = createPractice({
 async function startCamera() {
   if (starting) return;
   starting = true;
+  setWatching(false);
   liteButton.disabled = true;
   rewards.unlock();
   buttons.camera.disabled = true;
@@ -433,7 +450,7 @@ function loop(now: number) {
   const progress = mode === "play" ? playMode.readyProgress() : practice.readyProgress();
   const loading = starting || (waiting && progress === null);
   const status = loading ? "loading" : !tracker ? null : fresh ? latest!.status : "loading";
-  cameraGuide(now, fromGame ? null : status, progress, loading || waiting);
+  cameraGuide(now, fromGame || watching ? null : status, progress, loading || waiting);
   if (fromGame || tracker || loading) showMessage(fromGame ?? null);
   else if (overridden) showMessage(idleMessage());
   overridden = fromGame !== undefined;

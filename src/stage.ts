@@ -97,6 +97,9 @@ export function createStage(host: HTMLElement, lite = false, theme: Theme = "gym
   const demo = panel(0x167d79, theme, true);
   const me = panel(0xd9822b, theme);
   let mirrored = true;
+  // Solo: the demo alone in the middle, larger, for watching a step closely.
+  let solo = false;
+  const soloZoom = () => Math.min(1.35, width / Math.max(height, 1) * 1.6);
 
   // The beat indicators change every frame. Reading layout after those writes
   // would force the browser to recalculate styles before drawing the stage.
@@ -107,6 +110,12 @@ export function createStage(host: HTMLElement, lite = false, theme: Theme = "gym
     host.style.setProperty("--sw", width / 100 + "px");
     host.style.setProperty("--sh", height / 100 + "px");
     updateResolution();
+    updateZoom();
+  }
+  function updateZoom() {
+    const zoom = solo && width && height ? soloZoom() : 1;
+    host.style.setProperty("--zoom", String(zoom));
+    backdrop.setZoom(zoom);
   }
   function updateResolution() {
     const normal = tracking ? Math.min(displayRatio, 1) : displayRatio;
@@ -121,6 +130,15 @@ export function createStage(host: HTMLElement, lite = false, theme: Theme = "gym
     const canvas = renderer.domElement;
     if (canvas.width !== Math.floor(width * renderer.getPixelRatio()) ||
       canvas.height !== Math.floor(height * renderer.getPixelRatio())) renderer.setSize(width, height, false);
+    if (solo) {
+      renderer.setViewport(0, 0, width, height);
+      renderer.setScissor(0, 0, width, height);
+      demo.camera.aspect = width / height;
+      demo.camera.zoom = soloZoom();
+      demo.camera.updateProjectionMatrix();
+      renderer.render(demo.scene, demo.camera);
+      return;
+    }
     const half = Math.floor(width / 2);
     // When mirrored the whole canvas is flipped with CSS, so the demo is drawn on the right half.
     const order = mirrored ? [me, demo] : [demo, me];
@@ -146,6 +164,7 @@ export function createStage(host: HTMLElement, lite = false, theme: Theme = "gym
     /** Gives "me" another body. The demo keeps the built-in one. */
     setMyBody(make: (scene: T.Scene, color: number) => Body) { me.setBody(make); },
     setTheme(next: Theme) { for (const part of [backdrop, demo, me]) part.setTheme(next); },
+    setSolo(on: boolean) { solo = on; updateZoom(); },
     setMirror(on: boolean) {
       mirrored = on;
       renderer.domElement.style.transform = on ? "scaleX(-1)" : "";

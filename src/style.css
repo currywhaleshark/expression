@@ -169,6 +169,18 @@ h1 svg { margin-right:.3em; stroke:none; }
 .stepIcon .right { stroke:var(--right); }
 .unmirrored .stepIcon { transform:scaleX(-1); }
 
+/* Practice: the demo alone, enlarged about the middle of the stage as the camera is. */
+#watch {
+  position:absolute; top:3%; left:calc(2 * var(--sw)); min-height:2.5em;
+  font-size:clamp(15px,calc(1.8 * var(--sw)),28px); background:var(--gold); color:var(--dark); border-color:transparent;
+}
+.watching :is(.me,.label) { display:none; }
+.watching .preview { visibility:hidden; }
+.watching .platform.demo {
+  left:50%; top:calc(50% + 27 * var(--zoom) * var(--sh));
+  width:min(calc(82 * var(--sw)),calc(65 * var(--zoom) * var(--sh))); height:calc(15 * var(--zoom) * var(--sh));
+}
+
 #start {
   position:absolute; left:50%; top:43%; transform:translate(-50%,-50%);
   font-size:clamp(18px,min(calc(2.4 * var(--sw)),calc(6 * var(--sh))),48px); font-weight:800;

@@ -51,7 +51,7 @@ export function createPractice(deps: Deps) {
   let origin = 0, period = 750, fullSpeed = true;
   let frames: Observation[] = [], next = 0, loop: PhraseResult["verdict"][] = [], streak = 0;
   let flash: { text: string; until: number } | null = null;
-  let shownCount = 0, armed = 0, active = true;
+  let shownCount = 0, armed = 0, active = true, paused = false;
   const log: { lesson: LessonId; phrase: number; verdict: PhraseResult["verdict"]; streak: number }[] = [];
 
   function saveStamps() {
@@ -63,7 +63,7 @@ export function createPractice(deps: Deps) {
     }
     clear.hidden = stamps.size === 0;
     clear.textContent = armed ? "정말 지울까요?" : "도장 지우기";
-    streakBox.hidden = !active || !baseline;
+    streakBox.hidden = !active || !baseline || paused;
     const done = fullSpeed && stamps.has(lessonId);
     streakLabel.textContent = done ? "도장 받았어요" : fullSpeed ? "도장까지" : "천천히 연습";
     streakBox.classList.toggle("done", done);
@@ -142,15 +142,23 @@ export function createPractice(deps: Deps) {
       if (!on) dropBaseline();
     },
     /** Judging is on: lessons start with a count-in. */
-    judging: () => !!baseline,
+    judging: () => !!baseline && !paused,
     /** Camera on but the dancer has not stood ready yet: the demo waits in the starting pose. */
-    waiting: () => cameraOn && !baseline,
+    waiting: () => cameraOn && !baseline && !paused,
     /** Text for the message box, or undefined to leave it to the camera status. */
-    readyProgress: () => cameraOn && !baseline ? starting.progress : null,
+    readyProgress: () => cameraOn && !baseline && !paused ? starting.progress : null,
     message(now: number): string | undefined {
-      if (cameraOn && !baseline) return undefined;
+      if (paused || (cameraOn && !baseline)) return undefined;
       if (flash && now < flash.until) return flash.text;
       return undefined;
+    },
+    /** While the demo is being watched nothing is judged. The ready pose already taken is kept. */
+    pause(on: boolean) {
+      paused = on;
+      starting = new StartingPose();
+      countdown.hidden = stampPop.hidden = true;
+      verdict.replaceChildren();
+      render();
     },
     enter() { active = true; render(); },
     leave() {
@@ -165,6 +173,7 @@ export function createPractice(deps: Deps) {
       if (!cameraOn) return;
       // "가운데 다시 맞추기" usually means someone new stepped in: take the ready pose again.
       if (!frame.calibrated && baseline) dropBaseline();
+      if (paused) return;
       const seen = readObservation(frame);
       // While dancing every frame counts, also one where a turn hides the feet for a moment.
       if (baseline) { frames.push(seen); return; }
@@ -173,7 +182,7 @@ export function createPractice(deps: Deps) {
       if (baseline) deps.restart();
     },
     tick(now: number) {
-      if (!baseline) return;
+      if (!baseline || paused) return;
       const beat = (now - origin) / period;
       countdown.hidden = beat >= 0;
       if (beat < 0) {
