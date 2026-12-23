@@ -3,7 +3,7 @@ import { loadDetector, type Delegate, type PoseData, type PoseReply, type PoseRe
 type Runner = {
   delegate: Delegate;
   threaded: boolean;
-  detect(video: HTMLVideoElement, stamp: number, lite: boolean): Promise<PoseData>;
+  detect(picture: HTMLCanvasElement, stamp: number, lite: boolean): Promise<PoseData>;
   close(): void;
 };
 
@@ -48,10 +48,10 @@ async function startWorker(root: string, preferCpu: boolean, lite: boolean): Pro
     }
     return {
       delegate: init.delegate, threaded: true,
-      async detect(video, stamp, lite) {
+      async detect(picture, stamp, lite) {
         if (useFrames) {
           try {
-            return await send(new VideoFrame(video, { timestamp: Math.round(stamp * 1000) }), stamp, lite);
+            return await send(new VideoFrame(picture, { timestamp: Math.round(stamp * 1000) }), stamp, lite);
           } catch (error) {
             // Some mobile browsers expose VideoFrame but cannot transfer it.
             // Try a bitmap before giving up the worker entirely.
@@ -60,7 +60,7 @@ async function startWorker(root: string, preferCpu: boolean, lite: boolean): Pro
             stamp++;
           }
         }
-        return send(await createImageBitmap(video), stamp, lite);
+        return send(await createImageBitmap(picture), stamp, lite);
       },
       close() { closed = true; worker.terminate(); },
     };

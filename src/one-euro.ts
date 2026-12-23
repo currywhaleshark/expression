@@ -3,7 +3,14 @@ export class OneEuro {
   private value?: number;
   private slope = 0;
   private time?: number;
-  constructor(private minCutoff = 1, private beta = 0, private slopeCutoff = 1) {}
+  private minCutoff: number;
+  private beta: number;
+  private slopeCutoff: number;
+  constructor(minCutoff = 1, beta = 0, slopeCutoff = 1) {
+    this.minCutoff = minCutoff;
+    this.beta = beta;
+    this.slopeCutoff = slopeCutoff;
+  }
 
   filter(input: number, seconds: number) {
     if (this.value === undefined || this.time === undefined || seconds <= this.time) {

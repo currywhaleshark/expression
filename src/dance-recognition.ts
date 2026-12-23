@@ -1,6 +1,6 @@
 import { libraries, type footNames } from "./choreography";
 import { bodySpan } from "./body-span";
-import type { LegView } from "./occlusion";
+import { inFrame, shoulderInFrame, type LegView } from "./occlusion";
 import type { TrackFrame } from "./tracker";
 
 export type Drill = "stepTouch" | "grapevine";
@@ -10,18 +10,22 @@ type Landmark = { x: number; y: number; visibility?: number };
 export type Body = Feet & { width: number; hip: number; ankleY: number; heelSpread?: number };
 export type Motion = { left: number; right: number; depth: number; lift: number; yaw: number;
   floorY:number; span?:number; bothFeet: boolean; anklesVisible:boolean; pivotFoot: boolean };
-export type Observation = { t: number; body: Body | null; motion?: Motion | null; view?: LegView; multiple?: boolean };
+export type Observation = { t: number; body: Body | null; motion?: Motion | null; view?: LegView; multiple?: boolean;
+  /** The shoulders were out of the picture and filled in: only the hips and legs were really seen. */
+  filled?: boolean };
 
 export function readObservation(frame: TrackFrame): Observation {
-  return { t: frame.time, body: observe(frame.people), motion: motionObservation(frame.people, frame.world),
-    view: frame.view, multiple: frame.status === "many" };
+  return { t: frame.time, body: observe(frame.people), motion: motionObservation(frame.people, frame.world, frame.filled),
+    view: frame.view, multiple: frame.status === "many", 
+    filled: frame.filled && frame.people.length === 1 && ![11, 12].every(i => inFrame(frame.people[0][i])) };
 }
-export function motionObservation(people: Landmark[][], world: (Landmark & { z: number })[][]): Motion | null {
+export function motionObservation(people: Landmark[][], world: (Landmark & { z: number })[][], filled = false): Motion | null {
   if (people.length !== 1 || world.length !== 1) return null;
   const p = people[0], w = world[0];
   const visible=(i:number,threshold=.50)=>w[i] && p[i] && (p[i].visibility ?? 0) >= threshold &&
       p[i].x > .01 && p[i].x < .99 && p[i].y > .01 && p[i].y < .99;
-  if (!w[28] || !w[27] || !p[28] || !p[27] || ![11,12,23,24].every(i=>visible(i,.40)) ||
+  if (!w[28] || !w[27] || !p[28] || !p[27] || ![23,24].every(i=>visible(i,.40)) ||
+      ![11,12].every(i=>w[i] && (p[i].visibility ?? 0) >= .40 && shoulderInFrame(p[i], filled)) ||
       !(visible(27) || visible(28))) return null;
   const width = Math.hypot(w[12].x-w[11].x,w[12].z-w[11].z);
   if (!(width > .12)) return null;

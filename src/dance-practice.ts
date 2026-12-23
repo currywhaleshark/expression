@@ -33,6 +33,8 @@ export function judgePhrase(phrase: PracticePhrase, baseline: Baseline, frames: 
   if (!phrase.drill) return { verdict: "관찰 구간", offsets: [] };
   const drill = phrase.drill;
   const lead = phrase.counts[0].foot;
+  // A turn is read from the shoulders, so a filled-in upper body says nothing about it.
+  if (drill === "pivot") frames = frames.map(f => f.filled ? { ...f, motion: null, view: undefined } : f);
   const match = (relaxed: boolean) => {
     if (drill === "pivot") return recognizePivot(phrase.counts, frames, start, period, relaxed);
     if (isTextbookStep(drill)) return recognizeTextbook(drill, phrase.counts, baseline, frames, start, period, relaxed);

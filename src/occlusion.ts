@@ -5,15 +5,21 @@ export const CROP_MS = 1500;
 const COAST_MS = 360;
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 
-export function inFrame(p: Point) {
+type Spot = { x: number; y: number };
+export function inFrame(p: Spot) {
   return p.x > .01 && p.x < .99 && p.y > .01 && p.y < .99;
+}
+
+/** Shoulders may also be above the picture when the missing upper body was filled in. */
+export function shoulderInFrame(p: Spot, filled: boolean) {
+  return inFrame(p) || (filled && p.x > .01 && p.x < .99 && p.y <= .01);
 }
 
 // Use visible joints only. A low-confidence ankle in the middle of the
 // picture is not evidence of stepping out of the frame.
-export function legView(p: Point[], world: Point[]) {
+export function legView(p: Point[], world: Point[], filled = false) {
   const seen = (i: number) => p[i] && inFrame(p[i]) && (p[i].visibility ?? 0) >= .5;
-  if (![11, 12, 23, 24].every(seen)) return;
+  if (![23, 24].every(seen) || ![11, 12].every(i => p[i] && shoulderInFrame(p[i], filled) && (p[i].visibility ?? 0) >= .5)) return;
   const hip = (p[23].y + p[24].y) / 2;
   const torso = hip - (p[11].y + p[12].y) / 2;
   if (torso < .05) return;
